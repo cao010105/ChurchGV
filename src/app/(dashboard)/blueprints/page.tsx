@@ -20,6 +20,7 @@ export default async function BlueprintsPage() {
       initialBlueprints={blueprints}
       classes={classes}
       subjects={subjects}
+      lessons={curriculum.lessons}
       topics={curriculum.topics}
       canCreate={Boolean(actor && hasPermission(actor, "blueprints", "CREATE"))}
       canEdit={Boolean(actor && hasPermission(actor, "blueprints", "EDIT"))}

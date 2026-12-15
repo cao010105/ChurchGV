@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/pagination";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
 import { formatContentGroupLabel } from "@/lib/ui/labels";
+import { filterLessonsByClass } from "@/lib/curriculum-filters";
 import {
   Card,
   CardContent,
@@ -85,7 +86,9 @@ export function CurriculumManager({
   const [lsnEvents, setLsnEvents] = useState("");
   const [lsnObjectives, setLsnObjectives] = useState("");
 
-  // Topic form
+  // Topic form (Hierarchical Ngành → Lớp → Bài học)
+  const [topDeptId, setTopDeptId] = useState("");
+  const [topClassId, setTopClassId] = useState("");
   const [topSubjectId, setTopSubjectId] = useState(subjects[0]?.id ?? "");
   const [topLessonId, setTopLessonId] = useState("");
   const [topCode, setTopCode] = useState("");
@@ -96,7 +99,13 @@ export function CurriculumManager({
 
   const classMap = new Map(classes.map((c) => [c.id, c.name]));
   const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
+  const lessonById = new Map(lessons.map((l) => [l.id, l]));
   const lessonMap = new Map(lessons.map((l) => [l.id, l.title]));
+  const filteredTopicLessons = filterLessonsByClass(
+    lessons,
+    topClassId,
+    topSubjectId
+  );
 
   const pagedYears = paginateItems(schoolYears, yearsPage, DEFAULT_PAGE_SIZE);
   const pagedTerms = paginateItems(terms, termsPage, DEFAULT_PAGE_SIZE);
@@ -553,9 +562,29 @@ export function CurriculumManager({
                   }}
                   className="grid gap-3 md:grid-cols-3"
                 >
+                  <div className="md:col-span-3">
+                    <DepartmentClassSelector
+                      departmentId={topDeptId}
+                      classId={topClassId}
+                      onDepartmentChange={(d) => {
+                        setTopDeptId(d);
+                        setTopClassId("");
+                        setTopLessonId("");
+                      }}
+                      onClassChange={(c) => {
+                        setTopClassId(c);
+                        setTopLessonId("");
+                      }}
+                      allClasses={classes}
+                      required
+                    />
+                  </div>
                   <select
                     value={topSubjectId}
-                    onChange={(e) => setTopSubjectId(e.target.value)}
+                    onChange={(e) => {
+                      setTopSubjectId(e.target.value);
+                      setTopLessonId("");
+                    }}
                     className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
                   >
                     {subjects.map((s) => (
@@ -567,10 +596,18 @@ export function CurriculumManager({
                   <select
                     value={topLessonId}
                     onChange={(e) => setTopLessonId(e.target.value)}
-                    className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    disabled={!topClassId || filteredTopicLessons.length === 0}
+                    required
+                    className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                   >
-                    <option value="">-- Gắn Bài học (tùy chọn) --</option>
-                    {lessons.map((l) => (
+                    <option value="">
+                      {!topClassId
+                        ? "-- Vui lòng chọn lớp trước --"
+                        : filteredTopicLessons.length === 0
+                          ? "-- Lớp này chưa có bài học --"
+                          : "-- Chọn Bài học của lớp --"}
+                    </option>
+                    {filteredTopicLessons.map((l) => (
                       <option key={l.id} value={l.id}>
                         Bài {l.lesson_number}: {l.title}
                       </option>
@@ -639,6 +676,9 @@ export function CurriculumManager({
                           {formatContentGroupLabel(t.content_group)}
                         </Badge>
                         <span className="text-xs text-slate-500">
+                          {t.lesson_id && lessonById.get(t.lesson_id)
+                            ? `${classMap.get(lessonById.get(t.lesson_id)!.class_id) ?? ""} • `
+                            : ""}
                           {subjectMap.get(t.subject_id)}
                           {t.lesson_id && ` • ${lessonMap.get(t.lesson_id) ?? ""}`}
                         </span>

@@ -11,6 +11,7 @@ import type {
   TopicRecord,
 } from "@/types/domain";
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
+import { filterLessonsByClass, filterTopicsByClass } from "@/lib/curriculum-filters";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -115,11 +116,13 @@ export function QuestionIntelligencePanel({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const filteredTopics = topics.filter(
-    (t) => !subjectId || t.subject_id === subjectId
-  );
-  const filteredLessons = lessons.filter(
-    (l) => (!subjectId || l.subject_id === subjectId) && (!classId || l.class_id === classId)
+  const filteredLessons = filterLessonsByClass(lessons, classId, subjectId);
+  const filteredTopics = filterTopicsByClass(
+    topics,
+    lessons,
+    classId,
+    subjectId,
+    lessonId || undefined
   );
 
   async function handleGenerate(e?: React.FormEvent) {
@@ -365,10 +368,12 @@ export function QuestionIntelligencePanel({
                     setDepartmentId(d);
                     setClassId("");
                     setLessonId("");
+                    setTopicId("");
                   }}
                   onClassChange={(c) => {
                     setClassId(c);
                     setLessonId("");
+                    setTopicId("");
                   }}
                   allClasses={classes}
                   required
@@ -394,27 +399,56 @@ export function QuestionIntelligencePanel({
                   </select>
 
                   <select
-                    value={topicId}
-                    onChange={(e) => setTopicId(e.target.value)}
-                    className="h-10 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
+                    value={lessonId}
+                    onChange={(e) => {
+                      const nextLesson = e.target.value;
+                      setLessonId(nextLesson);
+                      if (
+                        topicId &&
+                        !filterTopicsByClass(
+                          topics,
+                          lessons,
+                          classId,
+                          subjectId,
+                          nextLesson || undefined
+                        ).some((t) => t.id === topicId)
+                      ) {
+                        setTopicId("");
+                      }
+                    }}
+                    disabled={!classId || filteredLessons.length === 0}
+                    className="h-10 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <option value="">-- Chọn chủ đề (khuyên dùng) --</option>
-                    {filteredTopics.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
+                    <option value="">
+                      {!classId
+                        ? "-- Chọn lớp trước --"
+                        : filteredLessons.length === 0
+                          ? "-- Lớp này chưa có bài học --"
+                          : "-- Chọn bài học (tùy chọn) --"}
+                    </option>
+                    {filteredLessons.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        Bài {l.lesson_number}: {l.title}
                       </option>
                     ))}
                   </select>
 
                   <select
-                    value={lessonId}
-                    onChange={(e) => setLessonId(e.target.value)}
-                    className="h-10 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
+                    value={topicId}
+                    onChange={(e) => setTopicId(e.target.value)}
+                    disabled={!classId || filteredTopics.length === 0}
+                    className="h-10 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <option value="">-- Chọn bài học (tùy chọn) --</option>
-                    {filteredLessons.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        Bài {l.lesson_number}: {l.title}
+                    <option value="">
+                      {!classId
+                        ? "-- Chọn lớp trước --"
+                        : filteredTopics.length === 0
+                          ? "-- Lớp này chưa có chủ đề --"
+                          : "-- Chọn chủ đề (khuyên dùng) --"}
+                    </option>
+                    {filteredTopics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
                       </option>
                     ))}
                   </select>

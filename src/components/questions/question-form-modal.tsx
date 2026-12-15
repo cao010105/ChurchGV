@@ -11,6 +11,7 @@ import type {
 } from "@/types/domain";
 import type { QuestionListItem } from "@/lib/services/question-service";
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
+import { filterLessonsByClass, filterTopicsByClass } from "@/lib/curriculum-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -342,8 +343,17 @@ export function QuestionFormModal({
                   <DepartmentClassSelector
                     departmentId={departmentId}
                     classId={classId}
-                    onDepartmentChange={setDepartmentId}
-                    onClassChange={setClassId}
+                    onDepartmentChange={(nextDept) => {
+                      setDepartmentId(nextDept);
+                      setClassId("");
+                      setLessonId("");
+                      setTopicId("");
+                    }}
+                    onClassChange={(nextClass) => {
+                      setClassId(nextClass);
+                      setLessonId("");
+                      setTopicId("");
+                    }}
                     allClasses={classes}
                     required
                   />
@@ -355,7 +365,11 @@ export function QuestionFormModal({
                   </label>
                   <select
                     value={subjectId}
-                    onChange={(e) => setSubjectId(e.target.value)}
+                    onChange={(e) => {
+                      setSubjectId(e.target.value);
+                      setLessonId("");
+                      setTopicId("");
+                    }}
                     className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
                   >
                     {subjects.length === 0 ? (
@@ -363,7 +377,7 @@ export function QuestionFormModal({
                     ) : (
                       subjects.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.name} ({s.content_group})
+                          {s.name}
                         </option>
                       ))
                     )}
@@ -376,17 +390,37 @@ export function QuestionFormModal({
                   </label>
                   <select
                     value={lessonId}
-                    onChange={(e) => setLessonId(e.target.value)}
-                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    onChange={(e) => {
+                      const nextLesson = e.target.value;
+                      setLessonId(nextLesson);
+                      if (
+                        topicId &&
+                        !filterTopicsByClass(
+                          topics,
+                          lessons,
+                          classId,
+                          subjectId,
+                          nextLesson || undefined
+                        ).some((t) => t.id === topicId)
+                      ) {
+                        setTopicId("");
+                      }
+                    }}
+                    disabled={!classId}
+                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                   >
-                    <option value="">-- Không gắn bài học --</option>
-                    {lessons
-                      .filter((l) => !subjectId || l.subject_id === subjectId)
-                      .map((l) => (
+                    <option value="">
+                      {!classId
+                        ? "-- Vui lòng chọn lớp trước --"
+                        : "-- Không gắn bài học --"}
+                    </option>
+                    {filterLessonsByClass(lessons, classId, subjectId).map(
+                      (l) => (
                         <option key={l.id} value={l.id}>
                           Bài {l.lesson_number}: {l.title}
                         </option>
-                      ))}
+                      )
+                    )}
                   </select>
                 </div>
 
@@ -397,16 +431,42 @@ export function QuestionFormModal({
                   <select
                     value={topicId}
                     onChange={(e) => setTopicId(e.target.value)}
-                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    disabled={
+                      !classId ||
+                      filterTopicsByClass(
+                        topics,
+                        lessons,
+                        classId,
+                        subjectId,
+                        lessonId || undefined
+                      ).length === 0
+                    }
+                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                   >
-                    <option value="">-- Chọn Chủ đề --</option>
-                    {topics
-                      .filter((t) => !subjectId || t.subject_id === subjectId)
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} ({t.code})
-                        </option>
-                      ))}
+                    <option value="">
+                      {!classId
+                        ? "-- Vui lòng chọn lớp trước --"
+                        : filterTopicsByClass(
+                              topics,
+                              lessons,
+                              classId,
+                              subjectId,
+                              lessonId || undefined
+                            ).length === 0
+                          ? "-- Lớp này chưa có chủ đề --"
+                          : "-- Chọn Chủ đề --"}
+                    </option>
+                    {filterTopicsByClass(
+                      topics,
+                      lessons,
+                      classId,
+                      subjectId,
+                      lessonId || undefined
+                    ).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

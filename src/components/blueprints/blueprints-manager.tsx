@@ -5,10 +5,12 @@ import type {
   ClassRecord,
   DifficultyLevel,
   ExamType,
+  LessonRecord,
   QuestionType,
   SubjectRecord,
   TopicRecord,
 } from "@/types/domain";
+import { filterTopicsByClass } from "@/lib/curriculum-filters";
 import type { BlueprintWithDetails } from "@/lib/services/blueprint-service";
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
 import { formatQuestionTypeLabel } from "@/lib/ui/labels";
@@ -50,6 +52,7 @@ interface BlueprintsManagerProps {
   initialBlueprints: BlueprintWithDetails[];
   classes: ClassRecord[];
   subjects: SubjectRecord[];
+  lessons: LessonRecord[];
   topics: TopicRecord[];
   canCreate: boolean;
   canEdit: boolean;
@@ -60,6 +63,7 @@ export function BlueprintsManager({
   initialBlueprints,
   classes,
   subjects,
+  lessons,
   topics,
   canCreate,
   canEdit,
@@ -78,14 +82,14 @@ export function BlueprintsManager({
   const [durationMinutes, setDurationMinutes] = useState("45");
   const [rows, setRows] = useState<MatrixRowDraft[]>([
     {
-      topic_id: topics[0]?.id ?? "",
+      topic_id: "",
       difficulty_level: "REMEMBER",
       question_type: "ANY",
       question_count: "5",
       points_per_question: "1",
     },
     {
-      topic_id: topics[0]?.id ?? "",
+      topic_id: "",
       difficulty_level: "UNDERSTAND",
       question_type: "ANY",
       question_count: "5",
@@ -112,14 +116,14 @@ export function BlueprintsManager({
     setDurationMinutes("45");
     setRows([
       {
-        topic_id: topics[0]?.id ?? "",
+        topic_id: "",
         difficulty_level: "REMEMBER",
         question_type: "ANY",
         question_count: "5",
         points_per_question: "1",
       },
       {
-        topic_id: topics[0]?.id ?? "",
+        topic_id: "",
         difficulty_level: "UNDERSTAND",
         question_type: "ANY",
         question_count: "5",
@@ -163,9 +167,38 @@ export function BlueprintsManager({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  const subjectTopics = topics.filter(
-    (t) => !subjectId || t.subject_id === subjectId
-  );
+  const classTopics = filterTopicsByClass(topics, lessons, classId, subjectId);
+
+  function clearRowTopicsForNewSelection(nextClassId: string, nextSubjectId: string) {
+    const allowedIds = new Set(
+      filterTopicsByClass(topics, lessons, nextClassId, nextSubjectId).map(
+        (t) => t.id
+      )
+    );
+    setRows((prev) =>
+      prev.map((row) =>
+        row.topic_id && !allowedIds.has(row.topic_id)
+          ? { ...row, topic_id: "" }
+          : row
+      )
+    );
+  }
+
+  function handleDepartmentChange(nextDeptId: string) {
+    setDepartmentId(nextDeptId);
+    setClassId("");
+    setRows((prev) => prev.map((row) => ({ ...row, topic_id: "" })));
+  }
+
+  function handleClassChange(nextClassId: string) {
+    setClassId(nextClassId);
+    clearRowTopicsForNewSelection(nextClassId, subjectId);
+  }
+
+  function handleSubjectChange(nextSubjectId: string) {
+    setSubjectId(nextSubjectId);
+    clearRowTopicsForNewSelection(classId, nextSubjectId);
+  }
 
   const previewTotalQ = rows.reduce(
     (s, r) => s + (Number(r.question_count) || 0),
@@ -344,7 +377,7 @@ export function BlueprintsManager({
                 />
                 <select
                   value={subjectId}
-                  onChange={(e) => setSubjectId(e.target.value)}
+                  onChange={(e) => handleSubjectChange(e.target.value)}
                   className="h-10 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-sm"
                 >
                   {subjects.map((s) => (
@@ -368,8 +401,8 @@ export function BlueprintsManager({
               <DepartmentClassSelector
                 departmentId={departmentId}
                 classId={classId}
-                onDepartmentChange={setDepartmentId}
-                onClassChange={setClassId}
+                onDepartmentChange={handleDepartmentChange}
+                onClassChange={handleClassChange}
                 allClasses={classes}
                 required
               />
@@ -426,7 +459,7 @@ export function BlueprintsManager({
                       setRows((prev) => [
                         ...prev,
                         {
-                          topic_id: subjectTopics[0]?.id ?? topics[0]?.id ?? "",
+                          topic_id: classTopics[0]?.id ?? "",
                           difficulty_level: "REMEMBER",
                           question_type: "ANY",
                           question_count: "1",
@@ -439,6 +472,17 @@ export function BlueprintsManager({
                     Thêm dòng
                   </Button>
                 </div>
+
+                {!classId && (
+                  <p className="text-xs text-amber-700">
+                    Vui lòng chọn Ngành và Lớp trước để tải danh sách chủ đề của lớp đó.
+                  </p>
+                )}
+                {classId && classTopics.length === 0 && (
+                  <p className="text-xs text-amber-700">
+                    Lớp này hiện chưa có chủ đề nào. Vui lòng vào Chương trình học → Chủ đề để thêm chủ đề gắn với bài học của lớp này.
+                  </p>
+                )}
 
                 {rows.map((r, idx) => (
                   <div
@@ -454,17 +498,22 @@ export function BlueprintsManager({
                           )
                         )
                       }
+                      disabled={!classId || classTopics.length === 0}
                       required
-                      className="h-9 rounded-md border border-slate-300 bg-white px-2 text-xs sm:col-span-4"
+                      className="h-9 rounded-md border border-slate-300 bg-white px-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 sm:col-span-4"
                     >
-                      <option value="">-- Chọn Chủ đề --</option>
-                      {(subjectTopics.length > 0 ? subjectTopics : topics).map(
-                        (t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} ({t.code})
-                          </option>
-                        )
-                      )}
+                      <option value="">
+                        {!classId
+                          ? "-- Vui lòng chọn lớp trước --"
+                          : classTopics.length === 0
+                            ? "-- Lớp này chưa có chủ đề --"
+                            : "-- Chọn Chủ đề --"}
+                      </option>
+                      {classTopics.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
                     </select>
 
                     <select
