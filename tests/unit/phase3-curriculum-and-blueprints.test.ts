@@ -10,6 +10,12 @@ import {
   createSchoolYear,
   createTerm,
   createTopic,
+  createYearTermsPair,
+  deleteLesson,
+  deleteTopic,
+  getCurriculumData,
+  updateLesson,
+  updateTopic,
 } from "@/lib/services/curriculum-service";
 import { createQuestion } from "@/lib/services/question-service";
 import { reviewSubmission } from "@/lib/services/approval-service";
@@ -252,6 +258,77 @@ describe("Phase 3 – Curriculum, Outlines & Exam Matrix Validation", () => {
     await deleteBlueprint(admin, bp.id);
     const remaining = await listBlueprintsWithDetails(admin);
     expect(remaining.some((b) => b.id === bp.id)).toBe(false);
+  });
+
+  it("auto-creates consecutive Term 2 after Term 1 and supports editing/deleting lessons and topics", async () => {
+    const { admin } = await seedActors();
+    const year = await createSchoolYear(admin, {
+      code: "2027-2028",
+      name: "Năm học 2027 - 2028",
+      start_date: "2027-09-01",
+      end_date: "2028-05-31",
+      is_current: true,
+    });
+
+    const pair = await createYearTermsPair(admin, {
+      school_year_id: year.id,
+      term1_start_date: "2027-09-01",
+      term1_end_date: "2028-01-15",
+    });
+    expect(pair.term1.start_date).toBe("2027-09-01");
+    expect(pair.term1.end_date).toBe("2028-01-15");
+    expect(pair.term2.start_date).toBe("2028-01-16");
+    expect(pair.term2.end_date).toBe("2028-05-31");
+
+    const sub = await createSubject(admin, {
+      code: "GL_EDIT",
+      name: "Giáo lý Sửa Xóa",
+      content_group: "DOCTRINE",
+      class_ids: ["cls_sector_au"],
+    });
+    const lesson = await createLesson(admin, {
+      class_id: "cls_sector_au",
+      subject_id: sub.id,
+      lesson_number: 1,
+      title: "Bài cũ",
+    });
+    const updatedLesson = await updateLesson(admin, lesson.id, {
+      class_id: "cls_sector_au",
+      subject_id: sub.id,
+      lesson_number: 2,
+      title: "Bài đã sửa",
+    });
+    expect(updatedLesson.title).toBe("Bài đã sửa");
+    expect(updatedLesson.lesson_number).toBe(2);
+
+    const topic = await createTopic(admin, {
+      subject_id: sub.id,
+      lesson_id: lesson.id,
+      code: "CD_EDIT",
+      name: "Chủ đề cũ",
+      content_group: "DOCTRINE",
+    });
+    const updatedTopic = await updateTopic(admin, topic.id, {
+      subject_id: sub.id,
+      lesson_id: lesson.id,
+      code: "CD_EDIT",
+      name: "Chủ đề đã sửa",
+      content_group: "BIBLE",
+    });
+    expect(updatedTopic.name).toBe("Chủ đề đã sửa");
+
+    // Deleting lesson while topic still references it must be blocked
+    await expect(deleteLesson(admin, lesson.id)).rejects.toThrowError(
+      /chủ đề gắn kèm/i
+    );
+
+    // Delete topic first, then lesson succeeds
+    await deleteTopic(admin, topic.id);
+    await deleteLesson(admin, lesson.id);
+
+    const data = await getCurriculumData(admin);
+    expect(data.topics.some((t) => t.id === topic.id)).toBe(false);
+    expect(data.lessons.some((l) => l.id === lesson.id)).toBe(false);
   });
 });
 

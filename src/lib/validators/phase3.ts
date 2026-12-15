@@ -17,6 +17,14 @@ export const createTermSchema = z.object({
   end_date: z.string().min(8),
 });
 
+export const createTermPairSchema = z.object({
+  school_year_id: z.string().min(1, "Vui lòng chọn năm học"),
+  term1_name: z.string().min(2).max(100).optional().default("Học kỳ 1"),
+  term2_name: z.string().min(2).max(100).optional().default("Học kỳ 2"),
+  term1_start_date: z.string().min(8, "Vui lòng chọn ngày bắt đầu Học kỳ 1"),
+  term1_end_date: z.string().min(8, "Vui lòng chọn ngày kết thúc Học kỳ 1"),
+});
+
 export const createLessonSchema = z.object({
   subject_id: z.string().min(1, "Vui lòng chọn môn học"),
   department_id: z.string().optional().default(""),

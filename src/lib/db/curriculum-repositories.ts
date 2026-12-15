@@ -285,6 +285,144 @@ export const curriculumRepo = {
     });
     return parseTopic(saved);
   },
+
+  async updateSchoolYear(
+    id: string,
+    input: {
+      code: string;
+      name: string;
+      start_date: string;
+      end_date: string;
+      is_current?: boolean;
+    }
+  ): Promise<SchoolYearRecord | null> {
+    const all = await this.listSchoolYears();
+    const code = input.code.trim().toUpperCase();
+    if (all.some((y) => y.id !== id && y.code.toUpperCase() === code)) {
+      throw new Error(`Mã năm học '${code}' đã tồn tại.`);
+    }
+    if (input.is_current) {
+      for (const y of all.filter((x) => x.is_current && x.id !== id)) {
+        await getTableStore().updateById("SchoolYears", y.id, {
+          is_current: "false",
+          updated_at: nowIso(),
+        });
+      }
+    }
+    const updated = await getTableStore().updateById("SchoolYears", id, {
+      code,
+      name: input.name.trim(),
+      start_date: input.start_date,
+      end_date: input.end_date,
+      is_current: String(Boolean(input.is_current)),
+      updated_at: nowIso(),
+    });
+    return updated ? parseSchoolYear(updated) : null;
+  },
+
+  async deleteSchoolYear(id: string): Promise<boolean> {
+    return getTableStore().deleteById("SchoolYears", id);
+  },
+
+  async updateTerm(
+    id: string,
+    input: {
+      school_year_id: string;
+      name: string;
+      start_date: string;
+      end_date: string;
+    }
+  ): Promise<TermRecord | null> {
+    const updated = await getTableStore().updateById("Terms", id, {
+      school_year_id: input.school_year_id,
+      name: input.name.trim(),
+      start_date: input.start_date,
+      end_date: input.end_date,
+      updated_at: nowIso(),
+    });
+    return updated ? parseTerm(updated) : null;
+  },
+
+  async deleteTerm(id: string): Promise<boolean> {
+    return getTableStore().deleteById("Terms", id);
+  },
+
+  async updateLesson(
+    id: string,
+    input: {
+      subject_id: string;
+      class_id: string;
+      school_year_id?: string;
+      chapter_name?: string;
+      lesson_number: number;
+      title: string;
+      key_points?: string;
+      scripture_refs?: string;
+      characters?: string;
+      events?: string;
+      objectives?: string;
+      updated_by: string;
+    }
+  ): Promise<LessonRecord | null> {
+    const updated = await getTableStore().updateById("Lessons", id, {
+      subject_id: input.subject_id,
+      class_id: input.class_id,
+      school_year_id: input.school_year_id ?? "",
+      chapter_name: input.chapter_name?.trim() ?? "",
+      lesson_number: String(input.lesson_number),
+      title: input.title.trim(),
+      key_points: input.key_points?.trim() ?? "",
+      scripture_refs: input.scripture_refs?.trim() ?? "",
+      characters: input.characters?.trim() ?? "",
+      events: input.events?.trim() ?? "",
+      objectives: input.objectives?.trim() ?? "",
+      updated_at: nowIso(),
+      updated_by: input.updated_by,
+    });
+    return updated ? parseLesson(updated) : null;
+  },
+
+  async deleteLesson(id: string): Promise<boolean> {
+    return getTableStore().deleteById("Lessons", id);
+  },
+
+  async updateTopic(
+    id: string,
+    input: {
+      subject_id: string;
+      lesson_id?: string;
+      code: string;
+      name: string;
+      description?: string;
+      content_group: ContentGroup;
+      outline_notes?: string;
+      memorize_points?: string;
+      updated_by: string;
+    }
+  ): Promise<TopicRecord | null> {
+    const all = await this.listTopics();
+    const code = input.code.trim().toUpperCase();
+    if (all.some((t) => t.id !== id && t.code.toUpperCase() === code)) {
+      throw new Error(`Mã chủ đề '${code}' đã tồn tại.`);
+    }
+    const updated = await getTableStore().updateById("Topics", id, {
+      subject_id: input.subject_id,
+      lesson_id: input.lesson_id ?? "",
+      code,
+      name: input.name.trim(),
+      description: input.description?.trim() ?? "",
+      content_group: input.content_group,
+      outline_notes: input.outline_notes?.trim() ?? "",
+      memorize_points: input.memorize_points?.trim() ?? "",
+      updated_at: nowIso(),
+      updated_by: input.updated_by,
+    });
+    return updated ? parseTopic(updated) : null;
+  },
+
+  async deleteTopic(id: string): Promise<boolean> {
+    return getTableStore().deleteById("Topics", id);
+  },
 };
 
 export const blueprintsRepo = {

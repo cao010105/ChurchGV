@@ -22,6 +22,8 @@ export default async function CurriculumPage() {
       classes={classes}
       subjects={subjects}
       canCreate={Boolean(actor && hasPermission(actor, "curriculum", "CREATE"))}
+      canEdit={Boolean(actor && hasPermission(actor, "curriculum", "EDIT"))}
+      canDelete={Boolean(actor && hasPermission(actor, "curriculum", "DELETE"))}
     />
   );
 }
