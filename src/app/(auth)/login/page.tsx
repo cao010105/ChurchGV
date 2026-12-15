@@ -48,8 +48,8 @@ export default async function LoginPage({
             {appName}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[var(--color-text-secondary)]">
-            Nền tảng quản lý ngân hàng câu hỏi, quy trình phê duyệt QL-01 và tạo
-            đề thi chuẩn mực dành cho giáo dục nhà thờ.
+            Ngân hàng câu hỏi, quy trình và tạo đề thi chuẩn mực dành cho nhà
+            thờ Gò Vấp - Dev Trưởng Cao Bá Thiên
           </p>
         </div>
 
