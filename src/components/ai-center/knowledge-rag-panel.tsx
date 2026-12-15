@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import type {
-  AiDocumentRecord,
-  DocumentAccessScope,
-  KnowledgeCategory,
-} from "@/modules/ai-core/knowledge/knowledge-repositories";
-import { KNOWLEDGE_CATEGORY_LABELS } from "@/modules/ai-core/knowledge/knowledge-repositories";
+import {
+  KNOWLEDGE_CATEGORY_LABELS,
+  type AiDocumentRecord,
+  type DocumentAccessScope,
+  type KnowledgeCategory,
+} from "@/modules/ai-core/domain/types";
 import type { BibleAssistantOutput } from "@/modules/ai-core/agents/bible-knowledge-agent";
 import { formatStatusLabel } from "@/lib/ui/labels";
 import { Badge } from "@/components/ui/badge";

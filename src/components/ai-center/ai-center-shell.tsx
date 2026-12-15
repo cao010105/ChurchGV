@@ -20,7 +20,7 @@ import { QuestionIntelligencePanel } from "./question-intelligence-panel";
 import { KnowledgeRagPanel } from "./knowledge-rag-panel";
 import { ExamBuilderPanel } from "./exam-builder-panel";
 import { AnalyticsLearningPanel } from "./analytics-learning-panel";
-import type { AiDocumentRecord } from "@/modules/ai-core/knowledge/knowledge-repositories";
+import type { AiDocumentRecord } from "@/modules/ai-core/domain/types";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { Badge } from "@/components/ui/badge";

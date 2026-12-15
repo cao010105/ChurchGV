@@ -1,83 +1,25 @@
 import { getTableStore } from "@/lib/db";
 import type { RowObject } from "@/lib/db/store";
 import { createId, nowIso, toNumber } from "@/lib/utils";
+import {
+  KNOWLEDGE_CATEGORY_LABELS,
+  type AiDocumentChunkRecord,
+  type AiDocumentRecord,
+  type AiDocumentVersionRecord,
+  type DocumentAccessScope,
+  type DocumentApprovalStatus,
+  type KnowledgeCategory,
+} from "../domain/types";
 
-export type KnowledgeCategory =
-  | "BIBLE_KNOWLEDGE"
-  | "CHURCH_CURRICULUM"
-  | "OFFICIAL_LESSONS"
-  | "THEOLOGY_DOCUMENTS"
-  | "TEACHING_MATERIALS"
-  | "TRAINING_MATERIALS"
-  | "APPROVED_QUESTIONS"
-  | "OTHER_APPROVED";
-
-export type DocumentApprovalStatus =
-  | "DRAFT"
-  | "PENDING"
-  | "APPROVED"
-  | "REJECTED"
-  | "ARCHIVED";
-
-export type DocumentAccessScope = "ALL" | "CLASS" | "ADMIN_ONLY";
-
-export const KNOWLEDGE_CATEGORY_LABELS: Record<KnowledgeCategory, string> = {
-  BIBLE_KNOWLEDGE: "Kinh Thánh",
-  CHURCH_CURRICULUM: "Chương trình Giáo lý",
-  OFFICIAL_LESSONS: "Bài học chính thức",
-  THEOLOGY_DOCUMENTS: "Tài liệu Thần học",
-  TEACHING_MATERIALS: "Tài liệu Giảng dạy",
-  TRAINING_MATERIALS: "Tài liệu Huấn luyện",
-  APPROVED_QUESTIONS: "Ngân hàng Câu hỏi đã duyệt",
-  OTHER_APPROVED: "Tài liệu khác được duyệt",
+export {
+  KNOWLEDGE_CATEGORY_LABELS,
+  type AiDocumentChunkRecord,
+  type AiDocumentRecord,
+  type AiDocumentVersionRecord,
+  type DocumentAccessScope,
+  type DocumentApprovalStatus,
+  type KnowledgeCategory,
 };
-
-export interface AiDocumentRecord {
-  id: string;
-  title: string;
-  doc_type: string;
-  category: KnowledgeCategory;
-  current_version_id: string;
-  approval_status: DocumentApprovalStatus;
-  access_scope: DocumentAccessScope;
-  department_id: string;
-  class_id: string;
-  subject_id: string;
-  source_info: string;
-  uploaded_by: string;
-  approved_by: string;
-  approved_at: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface AiDocumentVersionRecord {
-  id: string;
-  document_id: string;
-  version_number: number;
-  file_name: string;
-  mime_type: string;
-  file_size_bytes: number;
-  storage_ref: string;
-  summary: string;
-  chunk_count: number;
-  status: string;
-  created_by: string;
-  created_at: string;
-}
-
-export interface AiDocumentChunkRecord {
-  id: string;
-  document_id: string;
-  version_id: string;
-  chunk_index: number;
-  chapter_or_lesson: string;
-  page_ref: string;
-  scripture_refs: string;
-  content_text: string;
-  keywords: string;
-  created_at: string;
-}
 
 function parseDoc(r: RowObject): AiDocumentRecord {
   return {
