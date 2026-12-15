@@ -263,11 +263,12 @@ export class AiCoreOrchestrator {
 
   static async getDashboardData(actor: ActorContext | null) {
     AiPermissionGuard.assertAiCenterEnabled();
+    const settings = await aiConfigsRepo.getRuntimeSettings();
     const active = AiPermissionGuard.assertCanUseAgent(
       actor,
       "ANALYTICS",
       {
-        ...(await aiConfigsRepo.getRuntimeSettings()),
+        ...settings,
         enabledAgents: {
           QUESTION_CREATOR: true,
           QUESTION_REVIEWER: true,
@@ -282,8 +283,7 @@ export class AiCoreOrchestrator {
       "VIEW"
     );
 
-    const [settings, jobs, usage, audits, feedback] = await Promise.all([
-      aiConfigsRepo.getRuntimeSettings(),
+    const [jobs, usage, audits, feedback] = await Promise.all([
       aiJobsRepo.listRecent(100),
       AiCostManager.getUsageSummary(),
       aiAuditRepo.listRecent(100),

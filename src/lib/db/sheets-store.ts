@@ -9,8 +9,67 @@ interface CacheEntry {
   expiresAt: number;
 }
 
-const DEFAULT_CACHE_TTL_MS = APP_DEFAULTS.SHEETS_CACHE_TTL_MS;
+const DEFAULT_CACHE_TTL_MS = 60_000;
 const MAX_RETRIES = APP_DEFAULTS.SHEETS_MAX_RETRIES;
+const BATCH_WINDOW_MS = 15;
+const SHEET_META_TTL_MS = 30 * 60_000;
+
+/** Reference & configuration tables rarely change — cache for 5 minutes (write-through keeps them instant on edits). */
+const LONG_CACHE_SHEETS = new Set<SheetName>([
+  "Roles",
+  "Permissions",
+  "RolePermissions",
+  "SystemSettings",
+  "ApprovalPolicies",
+  "AI_Configs",
+  "AI_Prompts",
+  "Classes",
+  "Subjects",
+  "SchoolYears",
+  "Terms",
+  "Lessons",
+  "Topics",
+  "ExamTemplates",
+]);
+
+/** User/auth scope tables — cache for 2 minutes (write-through keeps admin changes instant). */
+const MEDIUM_CACHE_SHEETS = new Set<SheetName>([
+  "Users",
+  "UserRoles",
+  "UserScopes",
+]);
+
+/** Append-only tables with ULID IDs — skip redundant pre-insert full-sheet read. */
+const APPEND_ONLY_SHEETS = new Set<SheetName>([
+  "ActivityLogs",
+  "QuestionApprovals",
+  "ExamExports",
+  "Notifications",
+  "AI_Jobs",
+  "AI_Results",
+  "AI_Reviews",
+  "AI_Usage_Logs",
+  "AI_Audit_Logs",
+  "AI_Feedback",
+  "AI_Conversations",
+]);
+
+function getSheetTtlMs(sheet: SheetName, defaultTtlMs: number): number {
+  if (LONG_CACHE_SHEETS.has(sheet)) return Math.max(defaultTtlMs, 300_000);
+  if (MEDIUM_CACHE_SHEETS.has(sheet)) return Math.max(defaultTtlMs, 120_000);
+  return defaultTtlMs;
+}
+
+function isQuotaOrTransientError(err: unknown): { retryable: boolean; is429: boolean } {
+  const status =
+    typeof err === "object" && err !== null && "code" in err
+      ? Number((err as { code?: unknown }).code)
+      : 0;
+  const msg = err instanceof Error ? err.message : "";
+  const is429 = status === 429 || msg.includes("Quota exceeded");
+  const retryable = is429 || status === 500 || status === 503;
+  return { retryable, is429 };
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -23,15 +82,13 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
       return await fn();
     } catch (err: unknown) {
       lastError = err;
-      const status =
-        typeof err === "object" && err !== null && "code" in err
-          ? Number((err as { code?: unknown }).code)
-          : 0;
-      const retryable = status === 429 || status === 500 || status === 503;
+      const { retryable, is429 } = isQuotaOrTransientError(err);
       if (!retryable || attempt === MAX_RETRIES) {
         throw err;
       }
-      const backoffMs = 400 * Math.pow(2, attempt) + Math.floor(Math.random() * 150);
+      const baseMs = is429 ? 1_200 : 400;
+      const backoffMs =
+        baseMs * Math.pow(2, attempt) + Math.floor(Math.random() * 250);
       await sleep(backoffMs);
     }
   }
@@ -55,6 +112,13 @@ export class GoogleSheetsStore implements ITableStore {
   private readonly spreadsheetId: string;
   private readonly sheetsApi: sheets_v4.Sheets;
   private readonly cache = new Map<SheetName, CacheEntry>();
+  private readonly inFlight = new Map<SheetName, Promise<RowObject[]>>();
+  private readonly pendingBatch = new Map<
+    SheetName,
+    Array<{ resolve: (rows: RowObject[]) => void; reject: (err: unknown) => void }>
+  >();
+  private batchTimer: ReturnType<typeof setTimeout> | null = null;
+  private sheetIdCache: { map: Map<string, number>; expiresAt: number } | null = null;
   private readonly writeMutex = new KeyedAsyncMutex();
   private readonly cacheTtlMs: number;
 
@@ -89,6 +153,11 @@ export class GoogleSheetsStore implements ITableStore {
     this.sheetsApi = google.sheets({ version: "v4", auth });
   }
 
+  private setCache(sheet: SheetName, rows: RowObject[]): void {
+    const ttl = getSheetTtlMs(sheet, this.cacheTtlMs);
+    this.cache.set(sheet, { rows, expiresAt: Date.now() + ttl });
+  }
+
   invalidateCache(sheets?: SheetName[]): void {
     if (!sheets) {
       this.cache.clear();
@@ -99,34 +168,87 @@ export class GoogleSheetsStore implements ITableStore {
     }
   }
 
+  /**
+   * Coalesces concurrent sheet reads within BATCH_WINDOW_MS into a SINGLE
+   * Google Sheets `values.batchGet` API call (counts as 1 read request instead of N).
+   */
+  private enqueueBatchRead(sheet: SheetName): Promise<RowObject[]> {
+    const existingFlight = this.inFlight.get(sheet);
+    if (existingFlight) return existingFlight;
+
+    const promise = new Promise<RowObject[]>((resolve, reject) => {
+      const list = this.pendingBatch.get(sheet) ?? [];
+      list.push({ resolve, reject });
+      this.pendingBatch.set(sheet, list);
+
+      if (!this.batchTimer) {
+        this.batchTimer = setTimeout(() => {
+          this.batchTimer = null;
+          void this.flushBatchReads();
+        }, BATCH_WINDOW_MS);
+      }
+    });
+
+    this.inFlight.set(sheet, promise);
+    return promise;
+  }
+
+  private async flushBatchReads(): Promise<void> {
+    const entries = Array.from(this.pendingBatch.entries());
+    this.pendingBatch.clear();
+    if (entries.length === 0) return;
+
+    const sheets = entries.map(([sheet]) => sheet);
+    const ranges = sheets.map((s) => `'${s}'!A2:ZZ`);
+
+    try {
+      const response = await withRetry(() =>
+        this.sheetsApi.spreadsheets.values.batchGet({
+          spreadsheetId: this.spreadsheetId,
+          ranges,
+        })
+      );
+
+      const valueRanges = response.data.valueRanges ?? [];
+      entries.forEach(([sheet, waiters], idx) => {
+        const headers = SHEET_HEADERS[sheet];
+        const rawRows = (valueRanges[idx]?.values as string[][] | undefined) ?? [];
+        const rows = rawRows
+          .filter((r) => r.length > 0 && Boolean(r[0]))
+          .map((r) => rowArrayToObject(headers, r));
+        this.setCache(sheet, rows);
+        this.inFlight.delete(sheet);
+        for (const w of waiters) w.resolve(rows);
+      });
+    } catch (err) {
+      const { is429 } = isQuotaOrTransientError(err);
+      for (const [sheet, waiters] of entries) {
+        this.inFlight.delete(sheet);
+        // Graceful stale-on-429 fallback so pages don't crash if we have cached rows
+        const stale = this.cache.get(sheet);
+        if (is429 && stale) {
+          for (const w of waiters) w.resolve(stale.rows);
+        } else {
+          for (const w of waiters) w.reject(err);
+        }
+      }
+    }
+  }
+
   async getAll(sheet: SheetName): Promise<RowObject[]> {
     const cached = this.cache.get(sheet);
     if (cached && cached.expiresAt > Date.now()) {
       return cached.rows;
     }
-
-    const headers = SHEET_HEADERS[sheet];
-    const response = await withRetry(() =>
-      this.sheetsApi.spreadsheets.values.get({
-        spreadsheetId: this.spreadsheetId,
-        range: `'${sheet}'!A2:ZZ`,
-      })
-    );
-
-    const rawRows = (response.data.values as string[][] | undefined) ?? [];
-    const rows = rawRows
-      .filter((r) => r.length > 0 && Boolean(r[0]))
-      .map((r) => rowArrayToObject(headers, r));
-
-    this.cache.set(sheet, { rows, expiresAt: Date.now() + this.cacheTtlMs });
-    return rows;
+    return this.enqueueBatchRead(sheet);
   }
 
   async getMany(sheets: SheetName[]): Promise<Record<SheetName, RowObject[]>> {
+    const uniqueSheets = Array.from(new Set(sheets));
     const result = {} as Record<SheetName, RowObject[]>;
     const missing: SheetName[] = [];
 
-    for (const sheet of sheets) {
+    for (const sheet of uniqueSheets) {
       const cached = this.cache.get(sheet);
       if (cached && cached.expiresAt > Date.now()) {
         result[sheet] = cached.rows;
@@ -136,23 +258,11 @@ export class GoogleSheetsStore implements ITableStore {
     }
 
     if (missing.length > 0) {
-      const ranges = missing.map((s) => `'${s}'!A2:ZZ`);
-      const response = await withRetry(() =>
-        this.sheetsApi.spreadsheets.values.batchGet({
-          spreadsheetId: this.spreadsheetId,
-          ranges,
-        })
+      const fetched = await Promise.all(
+        missing.map((s) => this.enqueueBatchRead(s))
       );
-
-      const valueRanges = response.data.valueRanges ?? [];
       missing.forEach((sheet, idx) => {
-        const headers = SHEET_HEADERS[sheet];
-        const rawRows = (valueRanges[idx]?.values as string[][] | undefined) ?? [];
-        const rows = rawRows
-          .filter((r) => r.length > 0 && Boolean(r[0]))
-          .map((r) => rowArrayToObject(headers, r));
-        this.cache.set(sheet, { rows, expiresAt: Date.now() + this.cacheTtlMs });
-        result[sheet] = rows;
+        result[sheet] = fetched[idx];
       });
     }
 
@@ -165,9 +275,11 @@ export class GoogleSheetsStore implements ITableStore {
   }
 
   async insert(sheet: SheetName, row: RowObject): Promise<RowObject> {
-    const existing = await this.findById(sheet, row.id);
-    if (existing) {
-      throw new Error(`Duplicate ID '${row.id}' in sheet '${sheet}'.`);
+    if (!APPEND_ONLY_SHEETS.has(sheet)) {
+      const existing = await this.findById(sheet, row.id);
+      if (existing) {
+        throw new Error(`Duplicate ID '${row.id}' in sheet '${sheet}'.`);
+      }
     }
 
     const headers = SHEET_HEADERS[sheet];
@@ -184,7 +296,11 @@ export class GoogleSheetsStore implements ITableStore {
       })
     );
 
-    this.invalidateCache([sheet]);
+    // Write-through cache update (avoids unnecessary re-read on next access)
+    const cached = this.cache.get(sheet);
+    if (cached) {
+      this.setCache(sheet, [...cached.rows, row]);
+    }
     return row;
   }
 
@@ -203,7 +319,10 @@ export class GoogleSheetsStore implements ITableStore {
       })
     );
 
-    this.invalidateCache([sheet]);
+    const cached = this.cache.get(sheet);
+    if (cached) {
+      this.setCache(sheet, [...cached.rows, ...rows]);
+    }
     return rows;
   }
 
@@ -213,10 +332,15 @@ export class GoogleSheetsStore implements ITableStore {
     patch: Partial<RowObject>
   ): Promise<RowObject | null> {
     return this.writeMutex.runExclusive(sheet, async () => {
-      this.invalidateCache([sheet]);
-      const rows = await this.getAll(sheet);
-      const rowIndex = rows.findIndex((r) => r.id === id);
-      if (rowIndex === -1) return null;
+      let rows = await this.getAll(sheet);
+      let rowIndex = rows.findIndex((r) => r.id === id);
+      if (rowIndex === -1) {
+        // Fallback: force a fresh read once in case another instance inserted it
+        this.invalidateCache([sheet]);
+        rows = await this.getAll(sheet);
+        rowIndex = rows.findIndex((r) => r.id === id);
+        if (rowIndex === -1) return null;
+      }
 
       const updated: RowObject = { ...rows[rowIndex], ...patch, id };
       const headers = SHEET_HEADERS[sheet];
@@ -233,9 +357,34 @@ export class GoogleSheetsStore implements ITableStore {
         })
       );
 
-      this.invalidateCache([sheet]);
+      // Write-through cache update in place
+      const nextRows = [...rows];
+      nextRows[rowIndex] = updated;
+      this.setCache(sheet, nextRows);
       return updated;
     });
+  }
+
+  private async getSheetNumericId(sheet: SheetName): Promise<number | null> {
+    if (this.sheetIdCache && this.sheetIdCache.expiresAt > Date.now()) {
+      return this.sheetIdCache.map.get(sheet) ?? null;
+    }
+    const meta = await withRetry(() =>
+      this.sheetsApi.spreadsheets.get({
+        spreadsheetId: this.spreadsheetId,
+        fields: "sheets(properties(sheetId,title))",
+      })
+    );
+    const map = new Map<string, number>();
+    for (const s of meta.data.sheets ?? []) {
+      const title = s.properties?.title;
+      const id = s.properties?.sheetId;
+      if (title && id !== undefined && id !== null) {
+        map.set(title, id);
+      }
+    }
+    this.sheetIdCache = { map, expiresAt: Date.now() + SHEET_META_TTL_MS };
+    return map.get(sheet) ?? null;
   }
 
   async deleteById(sheet: SheetName, id: string): Promise<boolean> {
@@ -244,22 +393,17 @@ export class GoogleSheetsStore implements ITableStore {
     }
 
     return this.writeMutex.runExclusive(sheet, async () => {
-      this.invalidateCache([sheet]);
-      const rows = await this.getAll(sheet);
-      const rowIndex = rows.findIndex((r) => r.id === id);
-      if (rowIndex === -1) return false;
+      let rows = await this.getAll(sheet);
+      let rowIndex = rows.findIndex((r) => r.id === id);
+      if (rowIndex === -1) {
+        this.invalidateCache([sheet]);
+        rows = await this.getAll(sheet);
+        rowIndex = rows.findIndex((r) => r.id === id);
+        if (rowIndex === -1) return false;
+      }
 
-      const meta = await withRetry(() =>
-        this.sheetsApi.spreadsheets.get({
-          spreadsheetId: this.spreadsheetId,
-          fields: "sheets(properties(sheetId,title))",
-        })
-      );
-      const targetSheet = meta.data.sheets?.find(
-        (s) => s.properties?.title === sheet
-      );
-      const sheetId = targetSheet?.properties?.sheetId;
-      if (sheetId === undefined || sheetId === null) return false;
+      const sheetId = await this.getSheetNumericId(sheet);
+      if (sheetId === null) return false;
 
       const zeroBasedRow = rowIndex + 1; // Row 0 is header
       await withRetry(() =>
@@ -282,7 +426,9 @@ export class GoogleSheetsStore implements ITableStore {
         })
       );
 
-      this.invalidateCache([sheet]);
+      // Write-through cache splice
+      const nextRows = rows.filter((_, idx) => idx !== rowIndex);
+      this.setCache(sheet, nextRows);
       return true;
     });
   }

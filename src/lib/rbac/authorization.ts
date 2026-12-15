@@ -21,10 +21,11 @@ export function permissionKey(module: ModuleCode, action: PermissionAction): str
 export async function loadActorContextByEmail(
   email: string
 ): Promise<ActorContext | null> {
-  const user = await usersRepo.findByEmail(email);
+  const [user, snapshot] = await Promise.all([
+    usersRepo.findByEmail(email),
+    rbacRepo.loadRbacSnapshot(),
+  ]);
   if (!user) return null;
-
-  const snapshot = await rbacRepo.loadRbacSnapshot();
   const roleMap = new Map(snapshot.roles.map((r) => [r.id, r]));
   const permMap = new Map(snapshot.permissions.map((p) => [p.id, p]));
 
