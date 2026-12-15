@@ -8,77 +8,101 @@ function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
+const GEMINI_FALLBACK_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+  "gemini-1.5-flash",
+];
+
 /**
  * Provider-independent Gemini REST Adapter (server-side ONLY).
  * Reads GOOGLE_GENERATIVE_AI_API_KEY exclusively from process.env.
+ * Automatically falls back to active Gemini models if a deprecated model returns 404.
  */
 export class GeminiCoreProvider implements ILlmProvider {
   readonly name = "GEMINI";
 
   constructor(
     private readonly apiKey: string,
-    private readonly defaultModel = "gemini-2.0-flash"
+    private readonly defaultModel = "gemini-2.5-flash"
   ) {}
 
   async generate(req: LlmGenerateRequest): Promise<LlmGenerateResponse> {
-    const model = req.model || this.defaultModel;
+    const preferred = req.model || this.defaultModel;
+    const candidates = Array.from(
+      new Set([preferred, ...GEMINI_FALLBACK_MODELS])
+    );
     const timeoutMs = req.timeoutMs ?? 25_000;
     const started = Date.now();
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    let lastStatus = 0;
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(timeoutMs),
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: req.systemInstruction }],
-        },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: req.userPrompt }],
+    for (const model of candidates) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: req.systemInstruction }],
           },
-        ],
-        generationConfig: {
-          temperature: req.temperature ?? 0.3,
-          ...(req.responseMimeType
-            ? { responseMimeType: req.responseMimeType }
-            : {}),
-        },
-      }),
-    });
+          contents: [
+            {
+              role: "user",
+              parts: [{ text: req.userPrompt }],
+            },
+          ],
+          generationConfig: {
+            temperature: req.temperature ?? 0.3,
+            ...(req.responseMimeType
+              ? { responseMimeType: req.responseMimeType }
+              : {}),
+          },
+        }),
+      });
 
-    if (!res.ok) {
-      throw new Error(`Gemini API trả về mã lỗi ${res.status}.`);
-    }
+      if (res.status === 404) {
+        lastStatus = 404;
+        continue;
+      }
 
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      usageMetadata?: {
-        promptTokenCount?: number;
-        candidatesTokenCount?: number;
+      if (!res.ok) {
+        throw new Error(`Gemini API trả về mã lỗi ${res.status}.`);
+      }
+
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        usageMetadata?: {
+          promptTokenCount?: number;
+          candidatesTokenCount?: number;
+        };
       };
-    };
 
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    if (!text) {
-      throw new Error("Gemini API không trả về nội dung.");
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      if (!text) {
+        throw new Error("Gemini API không trả về nội dung.");
+      }
+
+      return {
+        provider: this.name,
+        model,
+        text,
+        inputTokens:
+          data.usageMetadata?.promptTokenCount ??
+          estimateTokens(req.systemInstruction + req.userPrompt),
+        outputTokens:
+          data.usageMetadata?.candidatesTokenCount ?? estimateTokens(text),
+        latencyMs: Date.now() - started,
+      };
     }
 
-    return {
-      provider: this.name,
-      model,
-      text,
-      inputTokens:
-        data.usageMetadata?.promptTokenCount ??
-        estimateTokens(req.systemInstruction + req.userPrompt),
-      outputTokens:
-        data.usageMetadata?.candidatesTokenCount ?? estimateTokens(text),
-      latencyMs: Date.now() - started,
-    };
+    throw new Error(
+      `Gemini API trả về mã lỗi ${lastStatus || 404} (không tìm thấy mô hình khả dụng cho khóa API này).`
+    );
   }
 }
 

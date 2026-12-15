@@ -570,14 +570,14 @@ export function AiCenterShell({
                     onChange={(e) => setModel(e.target.value)}
                     className="h-10 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
                   >
-                    <option value="gemini-2.0-flash">
-                      Gemini 2.0 Flash (Nhanh, tiết kiệm)
-                    </option>
                     <option value="gemini-2.5-flash">
-                      Gemini 2.5 Flash (Cân bằng, thông minh)
+                      Gemini 2.5 Flash (Khuyên dùng – Nhanh &amp; Thông minh)
                     </option>
-                    <option value="gemini-1.5-pro">
-                      Gemini 1.5 Pro (Phân tích chuyên sâu)
+                    <option value="gemini-2.5-flash-lite">
+                      Gemini 2.5 Flash-Lite (Siêu nhanh, tiết kiệm)
+                    </option>
+                    <option value="gemini-2.5-pro">
+                      Gemini 2.5 Pro (Phân tích chuyên sâu)
                     </option>
                   </select>
                 </div>

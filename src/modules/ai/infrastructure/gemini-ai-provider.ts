@@ -21,7 +21,7 @@ export class GeminiAiProvider implements IAiProvider {
   constructor(private readonly apiKey: string) {}
 
   private async callJsonPrompt<T>(prompt: string): Promise<T | null> {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
       this.apiKey
     )}`;
     const res = await fetch(url, {

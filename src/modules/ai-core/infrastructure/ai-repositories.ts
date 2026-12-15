@@ -148,7 +148,7 @@ export const aiConfigsRepo = {
     const map = new Map(rows.map((r) => [r.key, r.value_json]));
     return {
       provider: safeJsonParse<string>(map.get("ai_provider"), "gemini"),
-      model: safeJsonParse<string>(map.get("ai_model"), "gemini-2.0-flash"),
+      model: safeJsonParse<string>(map.get("ai_model"), "gemini-2.5-flash"),
       dailyCostLimitUsd: safeJsonParse<number>(map.get("daily_cost_limit_usd"), 2.0),
       monthlyCostLimitUsd: safeJsonParse<number>(map.get("monthly_cost_limit_usd"), 30.0),
       dailyRequestsPerUser: safeJsonParse<number>(map.get("daily_requests_per_user"), 50),
