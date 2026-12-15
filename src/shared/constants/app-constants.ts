@@ -3,7 +3,7 @@
 // =============================================================================
 
 export const APP_DEFAULTS = {
-  APP_NAME: "CHURCH EXAM SYSTEM",
+  APP_NAME: "CHURCH GV",
   CHURCH_NAME: "Ban Giáo Lý Giáo Xứ",
   EXAM_INSTRUCTIONS: "Thí sinh đọc kỹ đề và làm bài nghiêm túc.",
   EXAM_DURATION_MINUTES: 45,

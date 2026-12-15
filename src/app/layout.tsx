@@ -17,7 +17,11 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: process.env.NEXT_PUBLIC_APP_NAME ?? "CHURCH EXAM SYSTEM",
+  title:
+    process.env.NEXT_PUBLIC_APP_NAME &&
+    process.env.NEXT_PUBLIC_APP_NAME !== "CHURCH EXAM SYSTEM"
+      ? process.env.NEXT_PUBLIC_APP_NAME
+      : "CHURCH GV",
   description:
     "Hệ thống quản lý ngân hàng câu hỏi, quy trình phê duyệt QL-01 và tạo đề thi dành cho nhà thờ.",
 };

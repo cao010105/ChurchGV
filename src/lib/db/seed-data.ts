@@ -395,7 +395,7 @@ export const SEED_SETTINGS: SystemSettingRecord[] = [
   {
     id: "set_app_name",
     key: "app_display_name",
-    value_json: JSON.stringify("CHURCH EXAM SYSTEM"),
+    value_json: JSON.stringify("CHURCH GV"),
     category: "GENERAL",
     description: "Tên hiển thị của hệ thống trên giao diện và tiêu đề đề thi.",
     updated_at: SEED_TIME,

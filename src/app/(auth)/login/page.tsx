@@ -25,7 +25,11 @@ export default async function LoginPage({
     ? (ERROR_MESSAGES[params.error] ??
       "Đăng nhập thất bại. Vui lòng kiểm tra tài khoản Google và thử lại.")
     : null;
-  const appName = process.env.NEXT_PUBLIC_APP_NAME ?? "CHURCH EXAM SYSTEM";
+  const appName =
+    process.env.NEXT_PUBLIC_APP_NAME &&
+    process.env.NEXT_PUBLIC_APP_NAME !== "CHURCH EXAM SYSTEM"
+      ? process.env.NEXT_PUBLIC_APP_NAME
+      : "CHURCH GV";
   const showLocalDevLogin =
     process.env.NODE_ENV !== "production" &&
     process.env.ENABLE_LOCAL_DEV_LOGIN === "true";

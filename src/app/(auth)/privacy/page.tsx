@@ -8,7 +8,7 @@ export default function PrivacyPage() {
       </h1>
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-slate-700">
         <p>
-          Hệ thống CHURCH EXAM SYSTEM chỉ thu thập họ tên, địa chỉ email Google
+          Hệ thống CHURCH GV chỉ thu thập họ tên, địa chỉ email Google
           và ảnh đại diện công khai của người dùng nhằm mục đích xác thực tài
           khoản, phân quyền nghiệp vụ và ghi nhật ký hoạt động (Audit Log) trong
           phạm vi Ban Giáo lý.

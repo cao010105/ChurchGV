@@ -29,10 +29,12 @@ export default async function DashboardLayout({
   );
 
   const appNameSetting = await settingsRepo.getByKey("app_display_name");
-  const appName = safeJsonParse<string>(
+  const rawAppName = safeJsonParse<string>(
     appNameSetting?.value_json,
-    process.env.NEXT_PUBLIC_APP_NAME ?? "CHURCH EXAM SYSTEM"
+    process.env.NEXT_PUBLIC_APP_NAME ?? "CHURCH GV"
   );
+  const appName =
+    rawAppName === "CHURCH EXAM SYSTEM" ? "CHURCH GV" : rawAppName;
 
   async function handleSignOut() {
     "use server";
