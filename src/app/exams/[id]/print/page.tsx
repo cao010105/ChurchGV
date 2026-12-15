@@ -28,19 +28,42 @@ export default async function ExamPrintPage({
   const header = resolveExamHeaderConfig(exam, version);
 
   return (
-    <div className="min-h-screen bg-white p-6 print:p-0">
+    <div className="min-h-screen bg-slate-100 py-6 print:bg-white print:p-0">
       <style>{`
+        @page {
+          size: A4 portrait;
+          margin: 15mm 16mm 15mm 18mm;
+        }
         @media print {
-          @page { size: A4; margin: 18mm 18mm 18mm 20mm; }
-          body { background: white !important; }
+          html, body {
+            width: 210mm;
+            background: white !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          .a4-print-sheet {
+            width: 100% !important;
+            max-width: none !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            border: none !important;
+          }
+          .exam-question-block {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
         }
       `}</style>
 
-      <div className="mx-auto max-w-[794px]">
+      <div className="mx-auto max-w-[210mm] px-4 print:max-w-none print:px-0">
         <PrintTriggerBar examTitle={exam.title} />
 
         <article
-          className="text-slate-950"
+          className="a4-print-sheet mx-auto min-h-[297mm] w-full bg-white px-[18mm] py-[15mm] text-slate-950 shadow-md print:shadow-none"
           style={{ fontFamily: '"Times New Roman", Georgia, serif' }}
         >
           {/* 2-Column Church Exam Header */}
@@ -92,9 +115,12 @@ export default async function ExamPrintPage({
             <span>({exam.total_points} điểm)</span>
           </div>
 
-          <section className="mt-3 space-y-4 text-[15px] leading-relaxed">
+          <section className="mt-3 space-y-3.5 text-[15px] leading-[1.45]">
             {version.questions.map((q) => (
-              <div key={q.id} className="break-inside-avoid text-justify">
+              <div
+                key={q.id}
+                className="exam-question-block break-inside-avoid text-justify"
+              >
                 {q.snapshot.passage_text && (
                   <blockquote className="mb-1.5 border-l-2 border-slate-400 pl-3 text-sm italic">
                     &ldquo;{q.snapshot.passage_text}&rdquo;{" "}
@@ -106,7 +132,7 @@ export default async function ExamPrintPage({
                   Câu {q.order_index}: {q.snapshot.stem_html}
                 </div>
                 {q.snapshot.options.length > 0 && (
-                  <div className="mt-1.5 grid grid-cols-2 gap-x-6 gap-y-1 pl-6 text-[14px]">
+                  <div className="mt-1 grid grid-cols-2 gap-x-6 gap-y-1 pl-6 text-[14px]">
                     {q.snapshot.options.map((o) => (
                       <div key={o.option_key}>
                         {o.option_key}. &nbsp;{o.content_html}
@@ -119,7 +145,7 @@ export default async function ExamPrintPage({
             ))}
           </section>
 
-          <footer className="mt-10 pt-4 text-center text-sm font-bold tracking-wide text-slate-900">
+          <footer className="exam-question-block mt-8 break-inside-avoid pt-3 text-center text-sm font-bold tracking-wide text-slate-900">
             XIN CHÚA CHÚC LÀNH CHO EM !!!
           </footer>
         </article>

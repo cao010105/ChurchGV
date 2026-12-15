@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { ExamDetail } from "@/lib/services/exam-generator-service";
 import type { FrozenQuestionSnapshot } from "@/types/domain";
@@ -62,6 +62,23 @@ export function ExamEditorSplit({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const [estimatedPages, setEstimatedPages] = useState(1);
+
+  // Measure live A4 preview height (1 A4 page = 297mm ≈ 1122.5px at 96dpi)
+  useEffect(() => {
+    const el = previewRef.current;
+    if (!el) return;
+    const A4_HEIGHT_PX = 1122.5;
+    const measure = () => {
+      const h = el.scrollHeight;
+      setEstimatedPages(Math.max(1, Math.ceil(h / A4_HEIGHT_PX)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [questions, header]);
 
   function switchVersion(versionId: string) {
     const next = exam.versions.find((v) => v.id === versionId);
@@ -452,92 +469,122 @@ export function ExamEditorSplit({
         {/* RIGHT COLUMN: Live A4 Print Preview */}
         <div className="lg:col-span-7">
           <div className="sticky top-20 rounded-xl border border-slate-300 bg-slate-200/70 p-4">
-            <div
-              className="mx-auto min-h-[840px] max-w-[794px] bg-white p-10 text-slate-950 shadow-md"
-              style={{ fontFamily: '"Times New Roman", Georgia, serif' }}
-            >
-              {/* 2-Column Church Exam Header (exact match to Church template) */}
-              <div className="grid grid-cols-12 items-start gap-4 text-[15px] leading-snug">
-                <div className="col-span-6 space-y-2 font-bold">
-                  <div>{header.diocese_name}</div>
-                  <div>{header.church_name}</div>
-                  <div>{header.exam_date_label}</div>
-                </div>
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+              <span className="font-medium">
+                Xem trước khổ giấy chuẩn A4 (210 × 297 mm) • Dự kiến:{" "}
+                <strong className="text-blue-700">{estimatedPages} trang A4</strong>
+              </span>
+              <span className="text-slate-500">
+                Tự động sang trang khi nhiều câu hỏi — không cắt đôi câu hỏi
+              </span>
+            </div>
 
-                {header.show_student_box && (
-                  <div className="col-span-6 flex flex-col items-center text-center">
-                    <div className="font-bold">Tên Thánh, Họ và Tên</div>
-                    <div className="mt-2 w-full overflow-hidden tracking-widest">
-                      ....................................................
-                    </div>
-                    <div className="mt-2 font-bold">
-                      {header.class_name.toLowerCase().startsWith("lớp")
-                        ? header.class_name
-                        : `Lớp ${header.class_name}`}
-                    </div>
-                    <div className="mt-2 flex h-24 w-44 items-start justify-center rounded-[50%] border-[1.5px] border-[#4a749f] pt-2.5">
-                      <span className="text-base font-bold tracking-wide">
-                        ĐIỂM
+            <div className="max-h-[82vh] overflow-y-auto rounded-lg pb-2">
+              <div
+                ref={previewRef}
+                className="relative mx-auto min-h-[297mm] w-full max-w-[210mm] bg-white px-[18mm] py-[15mm] text-slate-950 shadow-md"
+                style={{ fontFamily: '"Times New Roman", Georgia, serif' }}
+              >
+                {/* Visual A4 page break guide lines for multi-page exams */}
+                {Array.from({ length: Math.max(0, estimatedPages - 1) }).map(
+                  (_, pageIdx) => (
+                    <div
+                      key={pageIdx}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+                      style={{ top: `${(pageIdx + 1) * 297}mm` }}
+                    >
+                      <div className="w-full border-t-2 border-dashed border-blue-400/80" />
+                      <span className="absolute right-2 -top-3 rounded bg-blue-600 px-2 py-0.5 font-sans text-[10px] font-semibold text-white shadow-sm">
+                        Hết trang {pageIdx + 1} → Sang trang {pageIdx + 2}
                       </span>
                     </div>
-                  </div>
+                  )
                 )}
-              </div>
 
-              {/* Centered Exam Title */}
-              <div className="mt-3 text-center">
-                <div className="text-lg font-bold uppercase tracking-wide">
-                  {header.exam_title}
-                </div>
-                {exam.versions.length > 1 && (
-                  <div className="mt-0.5 text-xs italic text-slate-700">
-                    Mã đề: {header.exam_code} • Thời gian:{" "}
-                    {header.duration_minutes} phút
+                {/* 2-Column Church Exam Header (exact match to Church template) */}
+                <div className="grid grid-cols-12 items-start gap-4 text-[15px] leading-snug">
+                  <div className="col-span-6 space-y-2 font-bold">
+                    <div>{header.diocese_name}</div>
+                    <div>{header.church_name}</div>
+                    <div>{header.exam_date_label}</div>
                   </div>
-                )}
-              </div>
 
-              {header.instructions && (
-                <p className="mt-3 text-xs italic text-slate-700">
-                  {header.instructions}
-                </p>
-              )}
-
-              {/* Section Title */}
-              <div className="mt-4 text-[15px]">
-                <strong className="uppercase">PHẦN TRẮC NGHIỆM :</strong>{" "}
-                <span>({validation.calculatedPoints} điểm)</span>
-              </div>
-
-              <div className="mt-3 space-y-4 text-[15px] leading-relaxed">
-                {questions.map((q, idx) => (
-                  <div key={idx} className="text-justify">
-                    {q.snapshot.passage_text && (
-                      <blockquote className="mb-1.5 border-l-2 border-slate-400 pl-3 text-sm italic">
-                        &ldquo;{q.snapshot.passage_text}&rdquo;{" "}
-                        {q.snapshot.scripture_citation &&
-                          `(${q.snapshot.scripture_citation})`}
-                      </blockquote>
-                    )}
-                    <div className="font-bold">
-                      Câu {idx + 1}: {q.snapshot.stem_html}
-                    </div>
-                    {q.snapshot.options.length > 0 && (
-                      <div className="mt-1.5 grid grid-cols-2 gap-x-6 gap-y-1 pl-6 text-[14px]">
-                        {q.snapshot.options.map((o) => (
-                          <div key={o.option_key}>
-                            {o.option_key}. &nbsp;{o.content_html}
-                            {o.match_target_text && ` ↔ ${o.match_target_text}`}
-                          </div>
-                        ))}
+                  {header.show_student_box && (
+                    <div className="col-span-6 flex flex-col items-center text-center">
+                      <div className="font-bold">Tên Thánh, Họ và Tên</div>
+                      <div className="mt-2 w-full overflow-hidden tracking-widest">
+                        ....................................................
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+                      <div className="mt-2 font-bold">
+                        {header.class_name.toLowerCase().startsWith("lớp")
+                          ? header.class_name
+                          : `Lớp ${header.class_name}`}
+                      </div>
+                      <div className="mt-2 flex h-24 w-44 items-start justify-center rounded-[50%] border-[1.5px] border-[#4a749f] pt-2.5">
+                        <span className="text-base font-bold tracking-wide">
+                          ĐIỂM
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
-              <div className="mt-10 pt-4 text-center text-sm font-bold tracking-wide text-slate-900">
-                XIN CHÚA CHÚC LÀNH CHO EM !!!
+                {/* Centered Exam Title */}
+                <div className="mt-3 text-center">
+                  <div className="text-lg font-bold uppercase tracking-wide">
+                    {header.exam_title}
+                  </div>
+                  {exam.versions.length > 1 && (
+                    <div className="mt-0.5 text-xs italic text-slate-700">
+                      Mã đề: {header.exam_code} • Thời gian:{" "}
+                      {header.duration_minutes} phút
+                    </div>
+                  )}
+                </div>
+
+                {header.instructions && (
+                  <p className="mt-3 text-xs italic text-slate-700">
+                    {header.instructions}
+                  </p>
+                )}
+
+                {/* Section Title */}
+                <div className="mt-4 text-[15px]">
+                  <strong className="uppercase">PHẦN TRẮC NGHIỆM :</strong>{" "}
+                  <span>({validation.calculatedPoints} điểm)</span>
+                </div>
+
+                <div className="mt-3 space-y-3.5 text-[15px] leading-[1.45]">
+                  {questions.map((q, idx) => (
+                    <div key={idx} className="break-inside-avoid text-justify">
+                      {q.snapshot.passage_text && (
+                        <blockquote className="mb-1.5 border-l-2 border-slate-400 pl-3 text-sm italic">
+                          &ldquo;{q.snapshot.passage_text}&rdquo;{" "}
+                          {q.snapshot.scripture_citation &&
+                            `(${q.snapshot.scripture_citation})`}
+                        </blockquote>
+                      )}
+                      <div className="font-bold">
+                        Câu {idx + 1}: {q.snapshot.stem_html}
+                      </div>
+                      {q.snapshot.options.length > 0 && (
+                        <div className="mt-1 grid grid-cols-2 gap-x-6 gap-y-1 pl-6 text-[14px]">
+                          {q.snapshot.options.map((o) => (
+                            <div key={o.option_key}>
+                              {o.option_key}. &nbsp;{o.content_html}
+                              {o.match_target_text && ` ↔ ${o.match_target_text}`}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-8 break-inside-avoid pt-3 text-center text-sm font-bold tracking-wide text-slate-900">
+                  XIN CHÚA CHÚC LÀNH CHO EM !!!
+                </div>
               </div>
             </div>
           </div>
