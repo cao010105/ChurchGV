@@ -13,13 +13,22 @@ const GEMINI_FALLBACK_MODELS = [
   "gemini-4-neon",
   "gemini-3.8-flash",
   "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
   "gemini-flash-latest",
 ];
+
+const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+const FALLBACK_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 /**
  * Provider-independent Gemini REST Adapter (server-side ONLY).
  * Reads GOOGLE_GENERATIVE_AI_API_KEY exclusively from process.env.
- * Automatically falls back to active Gemini models if a deprecated model returns 404.
+ * Automatically retries on transient 503/429 errors and falls back to other
+ * active Gemini models if a model returns 404 or remains overloaded.
  */
 export class GeminiCoreProvider implements ILlmProvider {
   readonly name = "GEMINI";
@@ -34,71 +43,108 @@ export class GeminiCoreProvider implements ILlmProvider {
     const candidates = Array.from(
       new Set([preferred, ...GEMINI_FALLBACK_MODELS])
     );
-    const timeoutMs = req.timeoutMs ?? 25_000;
+    const totalBudgetMs = req.timeoutMs ?? 25_000;
     const started = Date.now();
     let lastStatus = 0;
 
-    for (const model of candidates) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    for (let i = 0; i < candidates.length; i++) {
+      const model = candidates[i];
+      const maxAttempts = i === 0 ? 2 : 1;
 
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: req.systemInstruction }],
-          },
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: req.userPrompt }],
-            },
-          ],
-          generationConfig: {
-            temperature: req.temperature ?? 0.3,
-            ...(req.responseMimeType
-              ? { responseMimeType: req.responseMimeType }
-              : {}),
-          },
-        }),
-      });
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const remainingMs = totalBudgetMs - (Date.now() - started);
+        if (remainingMs <= 1_500) break;
 
-      if (res.status === 404) {
-        lastStatus = 404;
-        continue;
-      }
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model
+        )}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
 
-      if (!res.ok) {
+        let res: Response;
+        try {
+          res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(Math.min(12_000, remainingMs)),
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: req.systemInstruction }],
+              },
+              contents: [
+                {
+                  role: "user",
+                  parts: [{ text: req.userPrompt }],
+                },
+              ],
+              generationConfig: {
+                temperature: req.temperature ?? 0.3,
+                ...(req.responseMimeType
+                  ? { responseMimeType: req.responseMimeType }
+                  : {}),
+              },
+            }),
+          });
+        } catch {
+          lastStatus = 504;
+          if (attempt + 1 < maxAttempts) {
+            await sleep(700);
+            continue;
+          }
+          break;
+        }
+
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string }> };
+            }>;
+            usageMetadata?: {
+              promptTokenCount?: number;
+              candidatesTokenCount?: number;
+            };
+          };
+
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+          if (!text) {
+            throw new Error("Gemini API không trả về nội dung.");
+          }
+
+          return {
+            provider: this.name,
+            model,
+            text,
+            inputTokens:
+              data.usageMetadata?.promptTokenCount ??
+              estimateTokens(req.systemInstruction + req.userPrompt),
+            outputTokens:
+              data.usageMetadata?.candidatesTokenCount ?? estimateTokens(text),
+            latencyMs: Date.now() - started,
+          };
+        }
+
+        lastStatus = res.status;
+
+        if (RETRYABLE_STATUSES.has(res.status) && attempt + 1 < maxAttempts) {
+          await sleep(800);
+          continue;
+        }
+
+        if (FALLBACK_STATUSES.has(res.status)) {
+          break; // try next fallback model
+        }
+
         throw new Error(`Gemini API trả về mã lỗi ${res.status}.`);
       }
+    }
 
-      const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        usageMetadata?: {
-          promptTokenCount?: number;
-          candidatesTokenCount?: number;
-        };
-      };
-
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-      if (!text) {
-        throw new Error("Gemini API không trả về nội dung.");
-      }
-
-      return {
-        provider: this.name,
-        model,
-        text,
-        inputTokens:
-          data.usageMetadata?.promptTokenCount ??
-          estimateTokens(req.systemInstruction + req.userPrompt),
-        outputTokens:
-          data.usageMetadata?.candidatesTokenCount ?? estimateTokens(text),
-        latencyMs: Date.now() - started,
-      };
+    if (lastStatus === 503 || lastStatus === 504) {
+      throw new Error(
+        "Máy chủ Gemini AI đang quá tải tạm thời (503). Hệ thống đã thử các mô hình dự phòng nhưng vẫn bận, vui lòng thử lại sau vài giây."
+      );
+    }
+    if (lastStatus === 429) {
+      throw new Error(
+        "Khóa Gemini API đang chạm giới hạn tần suất (429). Vui lòng đợi một lát rồi thử lại."
+      );
     }
 
     throw new Error(
