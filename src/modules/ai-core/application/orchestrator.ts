@@ -159,7 +159,9 @@ export class AiCoreOrchestrator {
     });
 
     // 8. Execute with bounded retries & timeout
-    const maxRetries = Math.min(Math.max(input.maxRetries ?? 1, 0), 3);
+    // GeminiCoreProvider already performs internal retry + multi-model fallback within its budget.
+    const defaultRetries = provider.name === "GEMINI" ? 0 : 1;
+    const maxRetries = Math.min(Math.max(input.maxRetries ?? defaultRetries, 0), 3);
     let lastError: unknown = null;
     let attempt = 0;
 
@@ -171,7 +173,7 @@ export class AiCoreOrchestrator {
           model: settings.model,
           responseMimeType: input.responseMimeType,
           temperature: input.temperature,
-          timeoutMs: input.timeoutMs ?? 25_000,
+          timeoutMs: input.timeoutMs ?? 45_000,
         });
 
         const parsedOutput = input.parseOutput

@@ -43,7 +43,7 @@ export class GeminiCoreProvider implements ILlmProvider {
     const candidates = Array.from(
       new Set([preferred, ...GEMINI_FALLBACK_MODELS])
     );
-    const totalBudgetMs = req.timeoutMs ?? 25_000;
+    const totalBudgetMs = req.timeoutMs ?? 45_000;
     const started = Date.now();
     let lastStatus = 0;
 
@@ -53,7 +53,7 @@ export class GeminiCoreProvider implements ILlmProvider {
 
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         const remainingMs = totalBudgetMs - (Date.now() - started);
-        if (remainingMs <= 1_500) break;
+        if (remainingMs <= 2_000) break;
 
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
           model
@@ -64,7 +64,7 @@ export class GeminiCoreProvider implements ILlmProvider {
           res = await fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(Math.min(12_000, remainingMs)),
+            signal: AbortSignal.timeout(Math.min(20_000, remainingMs)),
             body: JSON.stringify({
               systemInstruction: {
                 parts: [{ text: req.systemInstruction }],
@@ -77,6 +77,7 @@ export class GeminiCoreProvider implements ILlmProvider {
               ],
               generationConfig: {
                 temperature: req.temperature ?? 0.3,
+                maxOutputTokens: 4096,
                 ...(req.responseMimeType
                   ? { responseMimeType: req.responseMimeType }
                   : {}),
