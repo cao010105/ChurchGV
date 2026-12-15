@@ -9,10 +9,11 @@ function estimateTokens(text: string): number {
 }
 
 const GEMINI_FALLBACK_MODELS = [
+  "gemini-4-hydrogen",
+  "gemini-4-neon",
+  "gemini-3.8-flash",
   "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
-  "gemini-1.5-flash",
+  "gemini-flash-latest",
 ];
 
 /**
@@ -25,7 +26,7 @@ export class GeminiCoreProvider implements ILlmProvider {
 
   constructor(
     private readonly apiKey: string,
-    private readonly defaultModel = "gemini-2.5-flash"
+    private readonly defaultModel = "gemini-4-hydrogen"
   ) {}
 
   async generate(req: LlmGenerateRequest): Promise<LlmGenerateResponse> {
@@ -135,7 +136,7 @@ export class LocalFallbackCoreProvider implements ILlmProvider {
 }
 
 export class AiProviderManager {
-  static resolve(preferredProvider = "gemini", model = "gemini-2.0-flash"): ILlmProvider {
+  static resolve(preferredProvider = "gemini", model = "gemini-4-hydrogen"): ILlmProvider {
     const geminiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
     if (preferredProvider.toLowerCase() === "gemini" && geminiKey) {
       return new GeminiCoreProvider(geminiKey, model);

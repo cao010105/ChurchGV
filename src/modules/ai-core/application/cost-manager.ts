@@ -4,11 +4,16 @@ import { aiUsageRepo } from "../infrastructure/ai-repositories";
 
 // Pricing per 1,000,000 tokens (USD) based on Gemini published rates
 const MODEL_PRICING_PER_1M: Record<string, { input: number; output: number }> = {
+  "gemini-4-hydrogen": { input: 0.25, output: 1.0 },
+  "gemini-4-neon": { input: 1.0, output: 4.0 },
+  "gemini-4-carbon": { input: 2.5, output: 10.0 },
+  "gemini-3.8-flash": { input: 0.15, output: 0.6 },
+  "gemini-2.5-flash": { input: 0.15, output: 0.6 },
   "gemini-2.0-flash": { input: 0.1, output: 0.4 },
   "gemini-2.0-flash-lite": { input: 0.075, output: 0.3 },
   "gemini-1.5-flash": { input: 0.075, output: 0.3 },
   "gemini-1.5-pro": { input: 1.25, output: 5.0 },
-  "gemini-2.5-flash": { input: 0.15, output: 0.6 },
+  "gemini-flash-latest": { input: 0.15, output: 0.6 },
   "heuristic-local-v1": { input: 0, output: 0 },
 };
 
