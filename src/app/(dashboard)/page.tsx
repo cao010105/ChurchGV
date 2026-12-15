@@ -14,6 +14,7 @@ import {
   formatAuditEntity,
 } from "@/lib/audit/format-audit";
 import { formatRoleLabel } from "@/lib/ui/labels";
+import { getDailyBibleVerse } from "@/lib/constants/daily-verses";
 import {
   Card,
   CardContent,
@@ -38,13 +39,6 @@ import {
   BarChart3,
 } from "lucide-react";
 
-function getTimeGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Chào buổi sáng";
-  if (hour < 18) return "Chào buổi chiều";
-  return "Chào buổi tối";
-}
-
 export default async function DashboardOverviewPage() {
   const rawActor = await getCurrentActor();
   if (!rawActor) redirect("/login");
@@ -66,18 +60,21 @@ export default async function DashboardOverviewPage() {
   const sectorsCount = classes.filter((c) => c.node_type === "SECTOR").length;
   const actualClassesCount = classes.filter((c) => c.node_type === "CLASS").length;
 
+  const now = new Date();
+  const dailyVerse = getDailyBibleVerse(now);
   const todayFormatted = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
     weekday: "long",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
-  }).format(new Date());
+  }).format(now);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`${getTimeGreeting()}, ${actor.user.full_name}`}
-        description={`${todayFormatted} • Vai trò: ${actor.roles.map(formatRoleLabel).join(", ")}`}
+        title={`“${dailyVerse.text}”`}
+        description={`Lời Chúa hôm nay (${dailyVerse.reference}) • ${todayFormatted} • ${actor.user.full_name} (${actor.roles.map(formatRoleLabel).join(", ")})`}
         actions={
           <>
             {hasPermission(actor, "questions", "CREATE") && (
