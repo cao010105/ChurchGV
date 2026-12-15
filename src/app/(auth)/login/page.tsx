@@ -39,9 +39,11 @@ export default async function LoginPage({
       <div className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-8 shadow-[var(--shadow-elevated)]">
         {/* Brand */}
         <div className="flex flex-col items-center text-center">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--color-primary)] text-white shadow-sm">
-            <BookOpenCheck className="h-7 w-7" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="Logo ChurchGV"
+            className="mb-4 h-16 w-16 rounded-2xl object-cover shadow-sm"
+          />
           <h1 className="text-xl font-bold tracking-tight text-[var(--color-text-primary)]">
             {appName}
           </h1>

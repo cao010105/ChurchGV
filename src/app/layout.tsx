@@ -24,6 +24,13 @@ export const metadata: Metadata = {
       : "CHURCH GV",
   description:
     "Hệ thống quản lý ngân hàng câu hỏi, quy trình phê duyệt QL-01 và tạo đề thi dành cho nhà thờ.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/logo.png", type: "image/png" },
+    ],
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({

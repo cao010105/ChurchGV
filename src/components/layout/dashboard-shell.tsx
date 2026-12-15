@@ -170,9 +170,11 @@ export function DashboardShell({
             className="flex min-w-0 items-center gap-2.5"
             title={appName}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary)] text-white shadow-xs">
-              <BookOpenCheck className="h-5 w-5" />
-            </div>
+            <img
+              src="/logo.png"
+              alt="Logo ChurchGV"
+              className="h-9 w-9 shrink-0 rounded-[var(--radius-md)] object-cover shadow-xs"
+            />
             {!collapsed && (
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold tracking-tight text-[var(--color-text-primary)]">
@@ -224,9 +226,11 @@ export function DashboardShell({
           <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[var(--color-surface)] shadow-xl">
             <div className="flex h-16 items-center justify-between border-b border-[var(--color-border)] px-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--color-primary)] text-white">
-                  <BookOpenCheck className="h-4 w-4" />
-                </div>
+                <img
+                  src="/logo.png"
+                  alt="Logo ChurchGV"
+                  className="h-8 w-8 shrink-0 rounded-lg object-cover"
+                />
                 <span className="truncate text-sm font-bold text-[var(--color-text-primary)]">
                   {appName}
                 </span>
