@@ -1,0 +1,365 @@
+import { logAudit } from "@/lib/audit/logger";
+import { blueprintsRepo, curriculumRepo } from "@/lib/db/curriculum-repositories";
+import { examsRepo } from "@/lib/db/exam-repositories";
+import { questionsRepo } from "@/lib/db/question-repositories";
+import { classesRepo, settingsRepo, subjectsRepo } from "@/lib/db/repositories";
+import { assertPermission } from "@/lib/rbac/authorization";
+import { createId, nowIso, safeJsonParse } from "@/lib/utils";
+import { generateExamSchema } from "@/lib/validators/phase4";
+import { APP_DEFAULTS } from "@/shared/constants/app-constants";
+import { BusinessRuleError, NotFoundError } from "@/shared/domain/errors";
+import { QuestionSelectionStrategyFactory } from "@/modules/exams/domain/selection-strategy";
+import { ExamSnapshotFactory } from "@/modules/exams/domain/snapshot-factory";
+import { departmentClassService } from "@/modules/classes/application/department-class-service";
+import type {
+  ActorContext,
+  ExamBlueprintItemRecord,
+  ExamQuestionRecord,
+  ExamRecord,
+  ExamVersionRecord,
+  FrozenQuestionSnapshot,
+  QuestionOptionRecord,
+} from "@/types/domain";
+
+export interface ExamVersionDetail extends ExamVersionRecord {
+  questions: Array<ExamQuestionRecord & { snapshot: FrozenQuestionSnapshot }>;
+}
+
+export interface ExamDetail extends ExamRecord {
+  class_name: string;
+  subject_name: string;
+  versions: ExamVersionDetail[];
+}
+
+export interface ExamListItem extends ExamRecord {
+  class_name: string;
+  subject_name: string;
+  variant_codes: string[];
+  question_count: number;
+}
+
+const EMPTY_SNAPSHOT: FrozenQuestionSnapshot = {
+  source_code: "",
+  source_version_number: 1,
+  question_type: "SINGLE_CHOICE",
+  difficulty_level: "REMEMBER",
+  topic_id: "",
+  stem_html: "",
+  passage_text: "",
+  scripture_citation: "",
+  options: [],
+  correct_keys: [],
+  answer_key_text: "",
+  explanation_html: "",
+  rubric_text: "",
+  attachment_ids: [],
+};
+
+/**
+ * High-level Exam Orchestrator (OOP + Strategy + Factory + Zero N+1).
+ */
+export class ExamGeneratorService {
+  async generate(actor: ActorContext | null, rawInput: unknown): Promise<ExamDetail> {
+    const active = assertPermission(actor, "exams", "CREATE");
+    const input = generateExamSchema.parse(rawInput);
+
+    await departmentClassService.assertValidDepartmentClass(active, {
+      departmentId: input.department_id,
+      classId: input.class_id,
+    });
+
+    const [cls, sub, bank, topics, existingExams, churchSetting] =
+      await Promise.all([
+        classesRepo.findById(input.class_id),
+        subjectsRepo.findById(input.subject_id),
+        questionsRepo.loadBankSnapshot(),
+        curriculumRepo.listTopics(),
+        examsRepo.listExams(),
+        settingsRepo.getByKey("church_name"),
+      ]);
+
+    if (!cls) throw new NotFoundError("Ngành/Lớp không tồn tại.");
+    if (!sub) throw new NotFoundError("Môn học không tồn tại.");
+
+    const versionMap = new Map(bank.versions.map((v) => [v.id, v]));
+    const optionsByVersion = new Map<string, QuestionOptionRecord[]>();
+    for (const o of bank.options) {
+      const arr = optionsByVersion.get(o.question_version_id) ?? [];
+      arr.push(o);
+      optionsByVersion.set(o.question_version_id, arr);
+    }
+
+    // Hard Invariant INV-01: Official APPROVED question pool ONLY
+    const officialPool = bank.questions.filter(
+      (q) =>
+        q.status === "APPROVED" &&
+        Boolean(q.approved_version_id) &&
+        versionMap.has(q.approved_version_id) &&
+        q.class_id === input.class_id &&
+        q.subject_id === input.subject_id
+    );
+
+    let blueprintItems: ExamBlueprintItemRecord[] = [];
+    let blueprintSnapshot: unknown = {};
+
+    if (input.selection_mode !== "MANUAL") {
+      if (!input.blueprint_id) {
+        throw new BusinessRuleError(
+          "Chế độ Tự động / Kết hợp bắt buộc chọn Ma trận đề thi.",
+          "BLUEPRINT_REQUIRED"
+        );
+      }
+      const blueprint = await blueprintsRepo.findById(input.blueprint_id);
+      if (!blueprint) throw new NotFoundError("Không tìm thấy Ma trận đề thi.");
+      blueprintItems = await blueprintsRepo.listItemsByBlueprint(blueprint.id);
+      blueprintSnapshot = { blueprint, items: blueprintItems };
+    }
+
+    // Delegate selection algorithm to Strategy Pattern
+    const strategy = QuestionSelectionStrategyFactory.create(input.selection_mode);
+    const selectedSlots = strategy.select({
+      officialPool,
+      blueprintItems,
+      selectedQuestionIds: input.selected_question_ids,
+      totalPoints: input.total_points,
+      avoidRecentReuse: input.avoid_recent_reuse,
+      topicNames: new Map(topics.map((t) => [t.id, t.name])),
+    });
+
+    const sumPoints = Number(
+      selectedSlots.reduce((sum, s) => sum + s.points, 0).toFixed(2)
+    );
+    if (
+      input.selection_mode !== "MANUAL" &&
+      Math.abs(sumPoints - input.total_points) > APP_DEFAULTS.POINTS_TOLERANCE
+    ) {
+      throw new BusinessRuleError(
+        `Tổng điểm các câu hỏi (${sumPoints}đ) không khớp tổng điểm cấu hình (${input.total_points}đ).`,
+        "TOTAL_POINTS_MISMATCH"
+      );
+    }
+
+    const ts = nowIso();
+    const examId = createId("exm");
+    const examCodePrefix = `DE-${cls.code}-${String(existingExams.length + 1).padStart(3, "0")}`;
+    const churchName = safeJsonParse<string>(
+      churchSetting?.value_json,
+      APP_DEFAULTS.CHURCH_NAME
+    );
+
+    let firstVersionId = "";
+    const createdVersions: ExamVersionDetail[] = [];
+
+    for (let vIdx = 0; vIdx < input.variant_count; vIdx++) {
+      const variantCode = String(vIdx + 1).padStart(3, "0");
+      const versionId = createId("exv");
+      if (vIdx === 0) firstVersionId = versionId;
+
+      const slotsForVariant =
+        vIdx > 0 && input.shuffle_questions
+          ? ExamSnapshotFactory.shuffle(selectedSlots)
+          : [...selectedSlots];
+
+      const examVer = await examsRepo.insertVersion({
+        id: versionId,
+        exam_id: examId,
+        version_number: 1,
+        exam_code: variantCode,
+        header_config_json: JSON.stringify({
+          church_name: churchName,
+          exam_title: input.title,
+          class_name: cls.name,
+          subject_name: sub.name,
+          duration_minutes: input.duration_minutes,
+          exam_date: input.exam_date,
+          exam_code: variantCode,
+          instructions: APP_DEFAULTS.EXAM_INSTRUCTIONS,
+          show_student_box: true,
+        }),
+        blueprint_snapshot_json: JSON.stringify(blueprintSnapshot),
+        validation_report_json: "{}",
+        is_locked: false,
+        created_at: ts,
+        created_by: active.user.id,
+      });
+
+      const examQuestionsInput = slotsForVariant.map((slot, idx) => {
+        const approvedVer = versionMap.get(slot.question.approved_version_id)!;
+        const verOpts = optionsByVersion.get(approvedVer.id) ?? [];
+        const shouldShuffleOpts =
+          input.shuffle_options && (vIdx > 0 || input.variant_count === 1);
+        const snapshot = ExamSnapshotFactory.createFrozenSnapshot(
+          slot.question,
+          approvedVer,
+          verOpts,
+          shouldShuffleOpts
+        );
+        return {
+          exam_version_id: versionId,
+          source_question_id: slot.question.id,
+          source_question_version_id: approvedVer.id,
+          order_index: idx + 1,
+          section_title: slot.sectionTitle,
+          points: slot.points,
+          question_snapshot_json: JSON.stringify(snapshot),
+        };
+      });
+
+      const savedQuestions = await examsRepo.insertExamQuestions(examQuestionsInput);
+      createdVersions.push({
+        ...examVer,
+        questions: savedQuestions.map((eq) => ({
+          ...eq,
+          snapshot: safeJsonParse<FrozenQuestionSnapshot>(
+            eq.question_snapshot_json,
+            EMPTY_SNAPSHOT
+          ),
+        })),
+      });
+    }
+
+    const exam = await examsRepo.insertExam({
+      id: examId,
+      code: examCodePrefix,
+      title: input.title,
+      class_id: input.class_id,
+      subject_id: input.subject_id,
+      school_year_id: input.school_year_id,
+      term_id: input.term_id,
+      blueprint_id: input.blueprint_id,
+      template_id: "",
+      exam_type: input.exam_type,
+      exam_date: input.exam_date,
+      duration_minutes: input.duration_minutes,
+      total_points: sumPoints,
+      selection_mode: input.selection_mode,
+      avoid_recent_reuse: input.avoid_recent_reuse,
+      status: "DRAFT",
+      current_version_id: firstVersionId,
+      created_at: ts,
+      updated_at: ts,
+      created_by: active.user.id,
+      updated_by: active.user.id,
+    });
+
+    for (const slot of selectedSlots) {
+      await questionsRepo.updateQuestion(slot.question.id, {
+        usage_count: slot.question.usage_count + 1,
+        last_used_at: ts,
+      });
+    }
+
+    await logAudit({
+      userId: active.user.id,
+      userEmail: active.user.email,
+      action: "EXAM_GENERATE",
+      entityType: "Exam",
+      entityId: exam.id,
+      changes: {
+        code: exam.code,
+        mode: input.selection_mode,
+        variantCount: input.variant_count,
+        questionCount: selectedSlots.length,
+        totalPoints: sumPoints,
+      },
+    });
+
+    return {
+      ...exam,
+      class_name: cls.name,
+      subject_name: sub.name,
+      versions: createdVersions,
+    };
+  }
+
+  /** Zero N+1: uses single batchGet across Exams, ExamVersions, ExamQuestions. */
+  async listForActor(actor: ActorContext | null): Promise<ExamListItem[]> {
+    assertPermission(actor, "exams", "VIEW");
+
+    const [snapshot, classes, subjects] = await Promise.all([
+      examsRepo.loadAllExamsSnapshot(),
+      classesRepo.list(),
+      subjectsRepo.list(),
+    ]);
+
+    const classMap = new Map(classes.map((c) => [c.id, c.name]));
+    const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
+
+    const versionsByExam = new Map<string, ExamVersionRecord[]>();
+    for (const ver of snapshot.versions) {
+      const list = versionsByExam.get(ver.exam_id) ?? [];
+      list.push(ver);
+      versionsByExam.set(ver.exam_id, list);
+    }
+
+    const countByVersion = new Map<string, number>();
+    for (const eq of snapshot.questions) {
+      countByVersion.set(
+        eq.exam_version_id,
+        (countByVersion.get(eq.exam_version_id) ?? 0) + 1
+      );
+    }
+
+    return snapshot.exams.map((exam) => {
+      const versions = versionsByExam.get(exam.id) ?? [];
+      return {
+        ...exam,
+        class_name: classMap.get(exam.class_id) ?? exam.class_id,
+        subject_name: subjectMap.get(exam.subject_id) ?? exam.subject_id,
+        variant_codes: versions.map((v) => v.exam_code),
+        question_count: versions[0] ? (countByVersion.get(versions[0].id) ?? 0) : 0,
+      };
+    });
+  }
+
+  /** Zero N+1: single batch load for exam versions & questions. */
+  async getDetailForActor(
+    actor: ActorContext | null,
+    examId: string
+  ): Promise<ExamDetail> {
+    assertPermission(actor, "exams", "VIEW");
+    const [snapshot, classes, subjects] = await Promise.all([
+      examsRepo.loadAllExamsSnapshot(),
+      classesRepo.list(),
+      subjectsRepo.list(),
+    ]);
+
+    const exam = snapshot.exams.find((e) => e.id === examId);
+    if (!exam) throw new NotFoundError("Không tìm thấy đề thi.");
+
+    const versions = snapshot.versions.filter((v) => v.exam_id === exam.id);
+    const qsByVersion = new Map<string, ExamQuestionRecord[]>();
+    for (const eq of snapshot.questions) {
+      const arr = qsByVersion.get(eq.exam_version_id) ?? [];
+      arr.push(eq);
+      qsByVersion.set(eq.exam_version_id, arr);
+    }
+
+    return {
+      ...exam,
+      class_name: classes.find((c) => c.id === exam.class_id)?.name ?? exam.class_id,
+      subject_name: subjects.find((s) => s.id === exam.subject_id)?.name ?? exam.subject_id,
+      versions: versions.map((ver) => ({
+        ...ver,
+        questions: (qsByVersion.get(ver.id) ?? []).map((eq) => ({
+          ...eq,
+          snapshot: safeJsonParse<FrozenQuestionSnapshot>(
+            eq.question_snapshot_json,
+            EMPTY_SNAPSHOT
+          ),
+        })),
+      })),
+    };
+  }
+}
+
+const defaultExamGenerator = new ExamGeneratorService();
+
+export const generateExam = (actor: ActorContext | null, rawInput: unknown) =>
+  defaultExamGenerator.generate(actor, rawInput);
+
+export const listExamsForActor = (actor: ActorContext | null) =>
+  defaultExamGenerator.listForActor(actor);
+
+export const getExamDetailForActor = (actor: ActorContext | null, examId: string) =>
+  defaultExamGenerator.getDetailForActor(actor, examId);

@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { Be_Vietnam_Pro, Inter } from "next/font/google";
+import "./globals.css";
+
+const beVietnamPro = Be_Vietnam_Pro({
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-be-vietnam",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: process.env.NEXT_PUBLIC_APP_NAME ?? "CHURCH EXAM SYSTEM",
+  description:
+    "Hệ thống quản lý ngân hàng câu hỏi, quy trình phê duyệt QL-01 và tạo đề thi dành cho nhà thờ.",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="vi"
+      suppressHydrationWarning
+      className={`${beVietnamPro.variable} ${inter.variable}`}
+    >
+      <body
+        suppressHydrationWarning
+        className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] antialiased"
+      >
+        {children}
+      </body>
+    </html>
+  );
+}

@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+/* =============================================================================
+   CHURCH EXAM SYSTEM – CENTRALIZED DESIGN TOKENS (LIGHT & DARK MODE)
+   ============================================================================= */
+
+:root {
+  --color-primary: #3157c8;
+  --color-primary-hover: #2446a8;
+  --color-primary-soft: #eaf0ff;
+  --color-primary-foreground: #ffffff;
+
+  --color-secondary: #64748b;
+  --color-background: #f7f8fc;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f8fafc;
+  --color-border: #e5e7eb;
+
+  --color-text-primary: #182230;
+  --color-text-secondary: #667085;
+
+  --color-success: #15803d;
+  --color-success-soft: #ecfdf3;
+  --color-warning: #d97706;
+  --color-warning-soft: #fffaeb;
+  --color-orange: #ea580c;
+  --color-orange-soft: #fff7ed;
+  --color-danger: #dc2626;
+  --color-danger-soft: #fef2f2;
+  --color-info: #2563eb;
+  --color-info-soft: #eff6ff;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-elevated: 0 8px 24px rgba(16, 24, 40, 0.08);
+}
+
+.dark {
+  --color-primary: #5b7ff0;
+  --color-primary-hover: #486ce0;
+  --color-primary-soft: rgba(91, 127, 240, 0.16);
+  --color-primary-foreground: #ffffff;
+
+  --color-secondary: #94a3b8;
+  --color-background: #0b1120;
+  --color-surface: #111827;
+  --color-surface-subtle: #1e293b;
+  --color-border: #1f2937;
+
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #94a3b8;
+
+  --color-success: #4ade80;
+  --color-success-soft: rgba(34, 197, 94, 0.14);
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgba(245, 158, 11, 0.14);
+  --color-orange: #fb923c;
+  --color-orange-soft: rgba(249, 115, 22, 0.14);
+  --color-danger: #f87171;
+  --color-danger-soft: rgba(239, 68, 68, 0.14);
+  --color-info: #60a5fa;
+  --color-info-soft: rgba(59, 130, 246, 0.14);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+@theme inline {
+  --color-background: var(--color-background);
+  --color-foreground: var(--color-text-primary);
+  --color-primary: var(--color-primary);
+  --color-primary-foreground: var(--color-primary-foreground);
+  --color-border: var(--color-border);
+  --font-sans: var(--font-be-vietnam), var(--font-inter), system-ui, -apple-system, sans-serif;
+}
+
+html,
+body {
+  background-color: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: var(--font-be-vietnam), var(--font-inter), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
