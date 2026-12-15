@@ -41,7 +41,9 @@ export type ModuleCode =
   | "reports"
   | "audit"
   | "settings"
-  | "backup";
+  | "backup"
+  | "ai"
+  | "knowledge";
 
 export type ScopeType = "ALL" | "CLASS" | "SUBJECT" | "CONTENT_GROUP";
 

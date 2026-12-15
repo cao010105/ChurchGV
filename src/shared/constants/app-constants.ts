@@ -16,5 +16,9 @@ export const APP_DEFAULTS = {
   SHEETS_MAX_RETRIES: 3,
 } as const;
 
-export const IMMUTABLE_SHEETS = new Set(["ActivityLogs", "QuestionApprovals"]);
+export const IMMUTABLE_SHEETS = new Set([
+  "ActivityLogs",
+  "QuestionApprovals",
+  "AI_Audit_Logs",
+]);
 

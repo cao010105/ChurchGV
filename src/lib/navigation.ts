@@ -21,6 +21,15 @@ export const SIDEBAR_ITEMS: NavItem[] = [
     phase: 1,
   },
   {
+    id: "ai-center",
+    label: "Trung tâm AI",
+    href: "/ai-center",
+    group: "Chung",
+    module: "ai",
+    action: "VIEW",
+    phase: 1,
+  },
+  {
     id: "questions",
     label: "Ngân hàng câu hỏi",
     href: "/questions",

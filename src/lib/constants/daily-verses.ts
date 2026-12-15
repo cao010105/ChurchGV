@@ -156,3 +156,4 @@ export function getDailyBibleVerse(now: Date = new Date()): DailyBibleVerse {
 
   return DAILY_BIBLE_VERSES[index];
 }
+

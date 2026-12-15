@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 import { SHEET_NAMES, type SheetName } from "./schema";
 import {
+  SEED_AI_CONFIGS,
+  SEED_AI_PROMPTS,
   SEED_APPROVAL_POLICIES,
   SEED_CLASSES,
   SEED_PERMISSIONS,
@@ -9,6 +11,7 @@ import {
   SEED_ROLES,
   SEED_SETTINGS,
 } from "./seed-data";
+import { IMMUTABLE_SHEETS } from "@/shared/constants/app-constants";
 import type { ITableStore, RowObject } from "./store";
 
 function toRowObject(item: object): RowObject {
@@ -30,6 +33,8 @@ function createInitialTables(): Record<SheetName, RowObject[]> {
   tables.Classes = SEED_CLASSES.map(toRowObject);
   tables.ApprovalPolicies = SEED_APPROVAL_POLICIES.map(toRowObject);
   tables.SystemSettings = SEED_SETTINGS.map(toRowObject);
+  tables.AI_Configs = SEED_AI_CONFIGS.map(toRowObject);
+  tables.AI_Prompts = SEED_AI_PROMPTS.map(toRowObject);
   return tables;
 }
 
@@ -124,7 +129,7 @@ export class MemoryTableStore implements ITableStore {
   }
 
   async deleteById(sheet: SheetName, id: string): Promise<boolean> {
-    if (sheet === "ActivityLogs" || sheet === "QuestionApprovals") {
+    if (IMMUTABLE_SHEETS.has(sheet)) {
       throw new Error(`Immutable audit sheet '${sheet}' cannot be deleted.`);
     }
     const idx = this.tables[sheet].findIndex((r) => r.id === id);

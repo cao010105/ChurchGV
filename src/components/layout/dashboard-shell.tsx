@@ -27,6 +27,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ChevronRight,
+  Sparkles,
 } from "lucide-react";
 import type { NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ import { formatRoleLabel } from "@/lib/ui/labels";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   overview: LayoutDashboard,
+  "ai-center": Sparkles,
   questions: Database,
   "my-questions": FileQuestion,
   approvals: CheckSquare,

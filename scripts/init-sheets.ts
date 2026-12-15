@@ -14,6 +14,8 @@ for (const file of [".env.local", ".env"]) {
   }
 }
 import {
+  SEED_AI_CONFIGS,
+  SEED_AI_PROMPTS,
   SEED_APPROVAL_POLICIES,
   SEED_CLASSES,
   SEED_PERMISSIONS,
@@ -62,6 +64,25 @@ async function main() {
   await seedIfEmpty(store, "Classes", SEED_CLASSES);
   await seedIfEmpty(store, "ApprovalPolicies", SEED_APPROVAL_POLICIES);
   await seedIfEmpty(store, "SystemSettings", SEED_SETTINGS);
+  await seedIfEmpty(store, "AI_Configs", SEED_AI_CONFIGS);
+  await seedIfEmpty(store, "AI_Prompts", SEED_AI_PROMPTS);
+
+  // Append any newly added Permissions / RolePermissions without touching existing rows
+  const existingPerms = await store.getAll("Permissions");
+  const existingPermIds = new Set(existingPerms.map((p) => p.id));
+  const missingPerms = SEED_PERMISSIONS.filter((p) => !existingPermIds.has(p.id));
+  if (missingPerms.length > 0) {
+    await store.insertMany("Permissions", missingPerms.map(toRowObject));
+    console.log(`  [MIGRATE] Permissions: đã bổ sung ${missingPerms.length} quyền mới.`);
+  }
+
+  const existingRolePerms = await store.getAll("RolePermissions");
+  const existingRpIds = new Set(existingRolePerms.map((rp) => rp.id));
+  const missingRps = SEED_ROLE_PERMISSIONS.filter((rp) => !existingRpIds.has(rp.id));
+  if (missingRps.length > 0) {
+    await store.insertMany("RolePermissions", missingRps.map(toRowObject));
+    console.log(`  [MIGRATE] RolePermissions: đã bổ sung ${missingRps.length} phân quyền mới.`);
+  }
 
   console.log("=== HOÀN TẤT KHỞI TẠO GOOGLE SHEETS ===");
 }
