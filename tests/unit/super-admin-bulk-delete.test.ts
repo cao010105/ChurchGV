@@ -195,7 +195,10 @@ describe("Super Admin Exclusive Bulk Delete & Audit Safety", () => {
       })
     ).rejects.toThrow(/Email xác nhận/i);
 
-    // HARD delete: qApproved is BLOCKED (has immutable approval history), qDraft is deleted cleanly!
+    // HARD delete: Super Admin can hard-delete both draft & approved questions while preserving immutable QuestionApprovals!
+    const approvalsBefore = await approvalsRepo.listApprovalsByQuestion(qApproved.id);
+    expect(approvalsBefore.length).toBeGreaterThan(0);
+
     const hardRes = await bulkDeleteService.execute(superAdmin, {
       entityType: "QUESTIONS",
       ids: [qDraft.id, qApproved.id],
@@ -203,12 +206,16 @@ describe("Super Admin Exclusive Bulk Delete & Audit Safety", () => {
       confirmPhrase: BULK_DELETE_CONFIRM_PHRASE,
       hardDeleteConfirmPhrase: HARD_DELETE_CONFIRM_PHRASE,
       confirmSuperAdminEmail: superAdmin.user.email,
-      reason: "Xóa câu nháp test không còn sử dụng",
+      reason: "Xóa câu hỏi cũ/nháp không còn sử dụng",
     });
-    expect(hardRes.succeededIds).toEqual([qDraft.id]);
-    expect(hardRes.failedCount).toBe(1);
+    expect(hardRes.succeededIds).toEqual([qDraft.id, qApproved.id]);
+    expect(hardRes.failedCount).toBe(0);
     expect(await questionsRepo.findQuestionById(qDraft.id)).toBeNull();
-    expect(await questionsRepo.findQuestionById(qApproved.id)).not.toBeNull();
+    expect(await questionsRepo.findQuestionById(qApproved.id)).toBeNull();
+    // Immutable approval history is preserved!
+    expect(await approvalsRepo.listApprovalsByQuestion(qApproved.id)).toHaveLength(
+      approvalsBefore.length
+    );
 
     // Soft delete class -> INACTIVE -> Restore -> ACTIVE
     await bulkDeleteService.execute(superAdmin, {

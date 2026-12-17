@@ -527,21 +527,16 @@ export class BulkDeleteService {
         }
         if (approvalCount > 0) {
           warnings.push(
-            `Câu hỏi có ${approvalCount} bản ghi lịch sử phê duyệt bất biến.`
+            `Câu hỏi có ${approvalCount} bản ghi lịch sử phê duyệt (nhật ký phê duyệt & kiểm toán vẫn được giữ nguyên bất biến sau khi xóa).`
           );
         }
 
-        const blockedHard =
-          input.mode === "HARD" && (examCount > 0 || approvalCount > 0);
         items.push({
           id: q.id,
           code: q.code,
           label: (ver?.stem_html ?? q.code).slice(0, 120),
           status: q.status,
-          canDelete: !blockedHard,
-          blockedReason: blockedHard
-            ? "Không thể xóa vĩnh viễn câu hỏi đã có trong đề thi hoặc có lịch sử phê duyệt bất biến. Hãy dùng Xóa mềm (Lưu trữ)."
-            : undefined,
+          canDelete: true,
           warnings,
           dependencies: {
             questions: 0,
