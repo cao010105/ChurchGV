@@ -13,7 +13,11 @@ import { assertActiveActor, AuthorizationError } from "@/lib/rbac/authorization"
 import { nowIso, safeJsonParse } from "@/lib/utils";
 import type { ActorContext, QuestionStatus } from "@/types/domain";
 
-export type BulkDeleteEntityType = "LEGACY_SUBJECTS" | "CLASSES" | "QUESTIONS";
+export type BulkDeleteEntityType =
+  | "LEGACY_SUBJECTS"
+  | "CLASSES"
+  | "QUESTIONS"
+  | "EXAMS";
 export type BulkDeleteMode = "SOFT" | "HARD";
 
 export const BULK_DELETE_CONFIRM_PHRASE = "XOA DU LIEU HANG LOAT";
@@ -111,6 +115,21 @@ export interface BulkDeleteWorkspaceData {
     usedInExamCount: number;
     approvalCount: number;
   }>;
+  exams: Array<{
+    id: string;
+    code: string;
+    title: string;
+    department_id: string;
+    department_name: string;
+    class_id: string;
+    class_name: string;
+    subject_id: string;
+    subject_name: string;
+    status: string;
+    variantCount: number;
+    questionCount: number;
+    exportCount: number;
+  }>;
   departments: Array<{ id: string; code: string; name: string }>;
   subjects: Array<{ id: string; code: string; name: string }>;
   topics: Array<{ id: string; code: string; name: string; subject_id: string }>;
@@ -135,7 +154,9 @@ export class BulkDeleteService {
       allTopics,
       bank,
       allExams,
+      allExamVersions,
       allExamQuestions,
+      allExamExports,
       allBlueprints,
       allLogs,
     ] = await Promise.all([
@@ -145,7 +166,9 @@ export class BulkDeleteService {
       curriculumRepo.listTopics(),
       questionsRepo.loadBankSnapshot(),
       examsRepo.listExams(),
+      getTableStore().getAll("ExamVersions"),
       getTableStore().getAll("ExamQuestions"),
+      getTableStore().getAll("ExamExports"),
       blueprintsRepo.listBlueprints(),
       auditRepo.listRecent(200),
     ]);
@@ -228,6 +251,38 @@ export class BulkDeleteService {
       };
     });
 
+    const exams = allExams.map((ex) => {
+      const cls = classMap.get(ex.class_id);
+      const dept = cls?.parent_id ? classMap.get(cls.parent_id) : undefined;
+      const subName =
+        subjectMap.get(ex.subject_id)?.name ??
+        resolveFixedSubject(ex.subject_id)?.name ??
+        ex.subject_id;
+      const vers = allExamVersions.filter((v) => v.exam_id === ex.id);
+      const firstVerId = vers[0]?.id ?? "";
+      const qCount = firstVerId
+        ? allExamQuestions.filter((eq) => eq.exam_version_id === firstVerId).length
+        : 0;
+      const exportCount = allExamExports.filter(
+        (exp) => exp.exam_id === ex.id
+      ).length;
+      return {
+        id: ex.id,
+        code: ex.code,
+        title: ex.title,
+        department_id: dept?.id ?? cls?.parent_id ?? "",
+        department_name: dept?.name ?? "",
+        class_id: ex.class_id,
+        class_name: cls?.name ?? ex.class_id,
+        subject_id: ex.subject_id,
+        subject_name: subName,
+        status: ex.status,
+        variantCount: vers.length,
+        questionCount: qCount,
+        exportCount,
+      };
+    });
+
     const departments = allClasses
       .filter((c) => c.node_type === "SECTOR")
       .map((d) => ({ id: d.id, code: d.code, name: d.name }));
@@ -263,6 +318,7 @@ export class BulkDeleteService {
       legacySubjects,
       classes,
       questions,
+      exams,
       departments,
       subjects,
       topics,
@@ -499,6 +555,60 @@ export class BulkDeleteService {
       globalWarnings.push(
         "Lịch sử phê duyệt (QuestionApprovals), nhật ký kiểm toán (ActivityLogs) và snapshot đề thi cũ luôn được giữ nguyên bất biến."
       );
+    } else if (input.entityType === "EXAMS") {
+      const [allExamVersions, allExamExports] = await Promise.all([
+        getTableStore().getAll("ExamVersions"),
+        getTableStore().getAll("ExamExports"),
+      ]);
+      const examMap = new Map(allExams.map((e) => [e.id, e]));
+      for (const id of uniqueIds) {
+        const ex = examMap.get(id);
+        if (!ex) {
+          items.push({
+            id,
+            code: id,
+            label: "(Không tồn tại)",
+            status: "UNKNOWN",
+            canDelete: false,
+            blockedReason: "Không tìm thấy đề thi.",
+            warnings: [],
+            dependencies: { questions: 0, topics: 0, lessons: 0, exams: 0, approvals: 0 },
+          });
+          continue;
+        }
+        const vers = allExamVersions.filter((v) => v.exam_id === ex.id);
+        const exportCount = allExamExports.filter((exp) => exp.exam_id === ex.id).length;
+        const warnings: string[] = [];
+        if (ex.status === "LOCKED") {
+          warnings.push("Đề thi này đang ở trạng thái ĐÃ KHÓA chính thức.");
+        }
+        if (exportCount > 0) {
+          warnings.push(`Đề thi đã có ${exportCount} lượt xuất file Word/PDF.`);
+        }
+        const blockedHard =
+          input.mode === "HARD" && (ex.status === "LOCKED" || exportCount > 0);
+        items.push({
+          id: ex.id,
+          code: ex.code,
+          label: `${ex.title} (${vers.length} mã đề)`,
+          status: ex.status,
+          canDelete: !blockedHard,
+          blockedReason: blockedHard
+            ? "Không thể xóa vĩnh viễn đề thi đã khóa hoặc đã xuất file. Hãy dùng Xóa mềm (Lưu trữ) để bảo toàn snapshot."
+            : undefined,
+          warnings,
+          dependencies: {
+            questions: vers.length,
+            topics: 0,
+            lessons: 0,
+            exams: exportCount,
+            approvals: 0,
+          },
+        });
+      }
+      globalWarnings.push(
+        "Xóa mềm sẽ chuyển đề thi sang trạng thái Lưu trữ (ARCHIVED) và giữ nguyên toàn bộ snapshot đề thi, có thể khôi phục bất cứ lúc nào."
+      );
     }
 
     return {
@@ -628,6 +738,29 @@ export class BulkDeleteService {
             }
             await store.deleteById("Questions", item.id);
           }
+        } else if (input.entityType === "EXAMS") {
+          if (input.mode === "SOFT") {
+            await store.updateById("Exams", item.id, {
+              status: "ARCHIVED",
+              updated_at: ts,
+              updated_by: active.user.id,
+            });
+          } else {
+            const versions = (await store.getAll("ExamVersions")).filter(
+              (v) => v.exam_id === item.id
+            );
+            const verSet = new Set(versions.map((v) => v.id));
+            const examQs = await store.getAll("ExamQuestions");
+            for (const eq of examQs) {
+              if (verSet.has(eq.exam_version_id ?? "")) {
+                await store.deleteById("ExamQuestions", eq.id);
+              }
+            }
+            for (const v of versions) {
+              await store.deleteById("ExamVersions", v.id);
+            }
+            await store.deleteById("Exams", item.id);
+          }
         }
         succeededIds.push(item.id);
       } catch (err) {
@@ -701,6 +834,13 @@ export class BulkDeleteService {
         if (updated) restoredIds.push(id);
       } else if (input.entityType === "QUESTIONS") {
         const updated = await store.updateById("Questions", id, {
+          status: "DRAFT",
+          updated_at: ts,
+          updated_by: active.user.id,
+        });
+        if (updated) restoredIds.push(id);
+      } else if (input.entityType === "EXAMS") {
+        const updated = await store.updateById("Exams", id, {
           status: "DRAFT",
           updated_at: ts,
           updated_by: active.user.id,

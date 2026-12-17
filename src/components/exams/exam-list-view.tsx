@@ -17,23 +17,59 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Eye, FilePlus2, X, CheckCircle2 } from "lucide-react";
+import { Eye, FilePlus2, X, CheckCircle2, Trash2, AlertTriangle } from "lucide-react";
 import { formatSelectionModeLabel } from "@/lib/ui/labels";
 import { GuidePanel } from "@/components/shared/guide-panel";
 import { PAGE_GUIDES } from "@/lib/constants/page-guides";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
 
 export function ExamListView({
   initialExams,
   canCreate,
+  canDelete = false,
+  isSuperAdmin = false,
 }: {
   initialExams: ExamListItem[];
   canCreate: boolean;
+  canDelete?: boolean;
+  isSuperAdmin?: boolean;
 }) {
-  const [exams] = useState(initialExams);
+  const [exams, setExams] = useState(initialExams);
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<ExamDetail | null>(null);
   const [activeCode, setActiveCode] = useState<string>("001");
   const [showAnswers, setShowAnswers] = useState(true);
+  const [deletingExam, setDeletingExam] = useState<ExamListItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const { notifySuccess, notifyError } = useGlobalNotification();
+
+  async function confirmDeleteExam() {
+    if (!deletingExam) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/exams/${deletingExam.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notifyError({
+          title: "Không thể xóa đề thi",
+          message: data.error ?? "Đã xảy ra lỗi khi xóa đề thi.",
+        });
+      } else {
+        setExams((prev) => prev.filter((x) => x.id !== deletingExam.id));
+        notifySuccess({
+          title: "Đã xóa đề thi thành công!",
+          message: `Đề thi "${deletingExam.title}" (${deletingExam.code}) đã được chuyển sang trạng thái lưu trữ.`,
+          statusText:
+            "Snapshot đề thi cũ và nhật ký kiểm toán vẫn được bảo toàn; Super Admin có thể khôi phục trong mục Xóa dữ liệu hàng loạt.",
+        });
+        setDeletingExam(null);
+      }
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   async function openExam(id: string) {
     const res = await fetch(`/api/exams/${id}`);
@@ -62,14 +98,24 @@ export function ExamListView({
           </p>
         </div>
 
-        {canCreate && (
-          <Link href="/exams/create">
-            <Button>
-              <FilePlus2 className="h-4 w-4" />
-              Tạo đề thi mới
-            </Button>
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {isSuperAdmin && (
+            <Link href="/admin/data-management">
+              <Button variant="outline" className="border-rose-200 text-rose-700 hover:bg-rose-50">
+                <Trash2 className="h-4 w-4" />
+                Xóa hàng loạt (Super Admin)
+              </Button>
+            </Link>
+          )}
+          {canCreate && (
+            <Link href="/exams/create">
+              <Button>
+                <FilePlus2 className="h-4 w-4" />
+                Tạo đề thi mới
+              </Button>
+            </Link>
+          )}
+        </div>
       </div>
 
       <GuidePanel {...PAGE_GUIDES.exams} />
@@ -142,6 +188,17 @@ export function ExamListView({
                             <Eye className="h-3.5 w-3.5" />
                             Xem nhanh
                           </Button>
+                          {canDelete && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setDeletingExam(ex)}
+                              className="border-rose-200 text-rose-700 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Xóa
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -158,6 +215,53 @@ export function ExamListView({
           />
         </CardContent>
       </Card>
+
+      {/* Safe Delete Exam Confirmation Modal */}
+      {deletingExam && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  Xác nhận xóa đề thi?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  Bạn sắp xóa đề thi{" "}
+                  <strong>
+                    {deletingExam.title} ({deletingExam.code})
+                  </strong>{" "}
+                  gồm {deletingExam.variant_codes.length} mã đề. Đề thi sẽ được
+                  ẩn khỏi danh sách (xóa mềm) và vẫn bảo toàn snapshot để kiểm
+                  toán.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={deleting}
+                onClick={() => setDeletingExam(null)}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={deleting}
+                onClick={confirmDeleteExam}
+                className="bg-rose-600 text-white hover:bg-rose-700"
+              >
+                {deleting ? "Đang xóa..." : "Xác nhận xóa"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Exam Detail & Multi-Code Snapshot Modal */}
       {detail && activeVersion && (

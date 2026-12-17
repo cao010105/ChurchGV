@@ -11,7 +11,8 @@ export default async function ExamsPage() {
     <ExamListView
       initialExams={exams}
       canCreate={Boolean(actor && hasPermission(actor, "exams", "CREATE"))}
+      canDelete={Boolean(actor && hasPermission(actor, "exams", "DELETE"))}
+      isSuperAdmin={Boolean(actor && actor.roles.includes("SUPER_ADMIN"))}
     />
   );
 }
-

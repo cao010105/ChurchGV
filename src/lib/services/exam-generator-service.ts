@@ -451,16 +451,56 @@ export class ExamGeneratorService {
       );
     }
 
-    return snapshot.exams.map((exam) => {
-      const versions = versionsByExam.get(exam.id) ?? [];
-      return {
-        ...exam,
-        class_name: classMap.get(exam.class_id) ?? exam.class_id,
-        subject_name: subjectMap.get(exam.subject_id) ?? exam.subject_id,
-        variant_codes: versions.map((v) => v.exam_code),
-        question_count: versions[0] ? (countByVersion.get(versions[0].id) ?? 0) : 0,
-      };
+    return snapshot.exams
+      .filter((exam) => exam.status !== "ARCHIVED")
+      .map((exam) => {
+        const versions = versionsByExam.get(exam.id) ?? [];
+        return {
+          ...exam,
+          class_name: classMap.get(exam.class_id) ?? exam.class_id,
+          subject_name: subjectMap.get(exam.subject_id) ?? exam.subject_id,
+          variant_codes: versions.map((v) => v.exam_code),
+          question_count: versions[0] ? (countByVersion.get(versions[0].id) ?? 0) : 0,
+        };
+      });
+  }
+
+  /** Soft-deletes (archives) an exam while preserving immutable versions & snapshots. */
+  async deleteForActor(
+    actor: ActorContext | null,
+    examId: string
+  ): Promise<{ deleted: true; examId: string; code: string; title: string }> {
+    const active = assertPermission(actor, "exams", "DELETE");
+    const exam = await examsRepo.findExamById(examId);
+    if (!exam) throw new NotFoundError("Không tìm thấy đề thi.");
+
+    if (exam.status === "LOCKED" && !active.roles.includes("SUPER_ADMIN")) {
+      throw new BusinessRuleError(
+        "Đề thi đã khóa chính thức. Chỉ Super Admin mới có quyền lưu trữ/xóa đề thi đã khóa.",
+        "EXAM_LOCKED"
+      );
+    }
+
+    await examsRepo.updateExam(exam.id, {
+      status: "ARCHIVED",
+      updated_by: active.user.id,
     });
+
+    await logAudit({
+      userId: active.user.id,
+      userEmail: active.user.email,
+      action: "EXAM_DELETE",
+      entityType: "Exam",
+      entityId: exam.id,
+      changes: {
+        code: exam.code,
+        title: exam.title,
+        previousStatus: exam.status,
+        newStatus: "ARCHIVED",
+      },
+    });
+
+    return { deleted: true, examId: exam.id, code: exam.code, title: exam.title };
   }
 
   /** Zero N+1: single batch load for exam versions & questions. */
@@ -514,3 +554,6 @@ export const listExamsForActor = (actor: ActorContext | null) =>
 
 export const getExamDetailForActor = (actor: ActorContext | null, examId: string) =>
   defaultExamGenerator.getDetailForActor(actor, examId);
+
+export const deleteExamForActor = (actor: ActorContext | null, examId: string) =>
+  defaultExamGenerator.deleteForActor(actor, examId);

@@ -133,12 +133,32 @@ export function BulkDeleteManager({
     search,
   ]);
 
+  const filteredExams = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (data.exams ?? []).filter((ex) => {
+      if (filterDeptId && ex.department_id !== filterDeptId) return false;
+      if (filterClassId && ex.class_id !== filterClassId) return false;
+      if (filterSubjectId && ex.subject_id !== filterSubjectId) return false;
+      if (filterStatus && ex.status !== filterStatus) return false;
+      if (
+        q &&
+        !`${ex.code} ${ex.title} ${ex.class_name} ${ex.subject_name}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [data.exams, filterDeptId, filterClassId, filterSubjectId, filterStatus, search]);
+
   const visibleIds = useMemo(() => {
     if (tab === "LEGACY_SUBJECTS") return filteredLegacySubjects.map((x) => x.id);
     if (tab === "CLASSES") return filteredClasses.map((x) => x.id);
     if (tab === "QUESTIONS") return filteredQuestions.map((x) => x.id);
+    if (tab === "EXAMS") return filteredExams.map((x) => x.id);
     return [];
-  }, [tab, filteredLegacySubjects, filteredClasses, filteredQuestions]);
+  }, [tab, filteredLegacySubjects, filteredClasses, filteredQuestions, filteredExams]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -310,6 +330,7 @@ export function BulkDeleteManager({
             ["LEGACY_SUBJECTS", `Môn học cũ (${data.legacySubjects.length})`],
             ["CLASSES", `Lớp học (${data.classes.length})`],
             ["QUESTIONS", `Ngân hàng câu hỏi (${data.questions.length})`],
+            ["EXAMS", `Đề thi (${(data.exams ?? []).length})`],
             ["HISTORY", `Lịch sử xóa (${data.history.length})`],
           ] as Array<[TabKey, string]>
         ).map(([key, label]) => (
@@ -388,7 +409,7 @@ export function BulkDeleteManager({
                 />
               </div>
 
-              {(tab === "CLASSES" || tab === "QUESTIONS") && (
+              {(tab === "CLASSES" || tab === "QUESTIONS" || tab === "EXAMS") && (
                 <select
                   value={filterDeptId}
                   onChange={(e) => {
@@ -406,7 +427,7 @@ export function BulkDeleteManager({
                 </select>
               )}
 
-              {tab === "QUESTIONS" && (
+              {(tab === "QUESTIONS" || tab === "EXAMS") && (
                 <>
                   <select
                     value={filterClassId}
@@ -441,23 +462,25 @@ export function BulkDeleteManager({
                     ))}
                   </select>
 
-                  <select
-                    value={filterTopicId}
-                    onChange={(e) => setFilterTopicId(e.target.value)}
-                    className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
-                  >
-                    <option value="">Tất cả Chủ đề</option>
-                    {data.topics
-                      .filter(
-                        (t) =>
-                          !filterSubjectId || t.subject_id === filterSubjectId
-                      )
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                  </select>
+                  {tab === "QUESTIONS" && (
+                    <select
+                      value={filterTopicId}
+                      onChange={(e) => setFilterTopicId(e.target.value)}
+                      className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+                    >
+                      <option value="">Tất cả Chủ đề</option>
+                      {data.topics
+                        .filter(
+                          (t) =>
+                            !filterSubjectId || t.subject_id === filterSubjectId
+                        )
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                    </select>
+                  )}
                 </>
               )}
 
@@ -475,6 +498,13 @@ export function BulkDeleteManager({
                       </option>
                     )
                   )
+                ) : tab === "EXAMS" ? (
+                  <>
+                    <option value="DRAFT">Bản nháp</option>
+                    <option value="VALIDATED">Đã kiểm tra</option>
+                    <option value="LOCKED">Đã khóa</option>
+                    <option value="ARCHIVED">Đã lưu trữ (Xóa mềm)</option>
+                  </>
                 ) : (
                   <>
                     <option value="ACTIVE">Đang hoạt động</option>
@@ -667,6 +697,71 @@ export function BulkDeleteManager({
                           </tr>
                         );
                       })
+                    ))}
+                  {tab === "EXAMS" &&
+                    (filteredExams.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="p-8 text-center text-slate-500"
+                        >
+                          Không có đề thi nào phù hợp bộ lọc.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredExams.map((ex) => (
+                        <tr key={ex.id} className="hover:bg-slate-50">
+                          <td className="p-3">
+                            <input
+                              type="checkbox"
+                              checked={selectedSet.has(ex.id)}
+                              onChange={() => toggleOne(ex.id)}
+                            />
+                          </td>
+                          <td className="p-3">
+                            <div className="font-semibold text-slate-900">
+                              {ex.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {ex.code}
+                            </div>
+                          </td>
+                          <td className="p-3 text-slate-600">
+                            <div>
+                              {ex.department_name
+                                ? `${ex.department_name} • `
+                                : ""}
+                              {ex.class_name}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {ex.subject_name}
+                            </div>
+                          </td>
+                          <td className="p-3 text-slate-700">
+                            {ex.variantCount} mã đề • {ex.questionCount} câu/đề •{" "}
+                            {ex.exportCount} lượt xuất
+                          </td>
+                          <td className="p-3">
+                            <Badge
+                              variant={
+                                ex.status === "ARCHIVED"
+                                  ? "muted"
+                                  : ex.status === "LOCKED"
+                                    ? "warning"
+                                    : "success"
+                              }
+                            >
+                              {ex.status === "ARCHIVED"
+                                ? "Đã lưu trữ (Xóa mềm)"
+                                : ex.status === "LOCKED"
+                                  ? "Đã khóa"
+                                  : ex.status === "VALIDATED"
+                                    ? "Đã kiểm tra"
+                                    : "Bản nháp"}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))
                     ))}
                 </tbody>
               </table>
