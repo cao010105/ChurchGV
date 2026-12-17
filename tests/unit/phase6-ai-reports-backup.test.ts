@@ -95,7 +95,7 @@ describe("Phase 6 – Safe AI Assistant, Reports & 29-Table Backup", () => {
     );
 
     const archive = await backupService.createFullBackup(admin);
-    expect(archive.sheetCount).toBe(43);
+    expect(archive.sheetCount).toBe(45);
     expect(backupService.verifyArchiveIntegrity(archive).valid).toBe(true);
 
     // Tampered archive fails SHA-256 checksum check

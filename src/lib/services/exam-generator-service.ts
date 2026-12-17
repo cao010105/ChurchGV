@@ -11,6 +11,13 @@ import { BusinessRuleError, NotFoundError } from "@/shared/domain/errors";
 import { QuestionSelectionStrategyFactory } from "@/modules/exams/domain/selection-strategy";
 import { ExamSnapshotFactory } from "@/modules/exams/domain/snapshot-factory";
 import { departmentClassService } from "@/modules/classes/application/department-class-service";
+import { questionSelectionService } from "@/modules/exams/application/question-selection-service";
+import {
+  assertValidHierarchyAndLessons,
+  buildQuestionLessonMap,
+  formatLessonLabel,
+  listAllQuestionLessonLinks,
+} from "@/modules/questions/application/question-lesson-service";
 import type {
   ActorContext,
   ExamBlueprintItemRecord,
@@ -18,6 +25,7 @@ import type {
   ExamRecord,
   ExamVersionRecord,
   FrozenQuestionSnapshot,
+  LessonRecord,
   QuestionOptionRecord,
 } from "@/types/domain";
 
@@ -68,7 +76,7 @@ export class ExamGeneratorService {
       classId: input.class_id,
     });
 
-    const [cls, sub, bank, topics, existingExams, churchSetting] =
+    const [cls, sub, bank, topics, existingExams, churchSetting, questionLessonLinks] =
       await Promise.all([
         classesRepo.findById(input.class_id),
         subjectsRepo.findById(input.subject_id),
@@ -76,10 +84,30 @@ export class ExamGeneratorService {
         curriculumRepo.listTopics(),
         examsRepo.listExams(),
         settingsRepo.getByKey("church_name"),
+        listAllQuestionLessonLinks(),
       ]);
 
     if (!cls) throw new NotFoundError("Ngành/Lớp không tồn tại.");
     if (!sub) throw new NotFoundError("Môn học không tồn tại.");
+
+    const cleanSelectedLessonIds = Array.from(
+      new Set(input.selected_lesson_ids.map((x) => x.trim()).filter(Boolean))
+    );
+    let selectedLessons: LessonRecord[] = [];
+    if (cleanSelectedLessonIds.length > 0 || input.require_lessons) {
+      const checked = await assertValidHierarchyAndLessons({
+        departmentId: input.department_id || undefined,
+        classId: input.class_id,
+        lessonIds: cleanSelectedLessonIds,
+        requireLessons: true,
+      });
+      selectedLessons = checked.lessons;
+    }
+
+    const questionLessonMap = buildQuestionLessonMap(
+      bank.questions,
+      questionLessonLinks
+    );
 
     const versionMap = new Map(bank.versions.map((v) => [v.id, v]));
     const optionsByVersion = new Map<string, QuestionOptionRecord[]>();
@@ -90,7 +118,7 @@ export class ExamGeneratorService {
     }
 
     // Hard Invariant INV-01: Official APPROVED question pool ONLY
-    const officialPool = bank.questions.filter(
+    let officialPool = bank.questions.filter(
       (q) =>
         q.status === "APPROVED" &&
         Boolean(q.approved_version_id) &&
@@ -99,32 +127,61 @@ export class ExamGeneratorService {
         q.subject_id === input.subject_id
     );
 
-    let blueprintItems: ExamBlueprintItemRecord[] = [];
-    let blueprintSnapshot: unknown = {};
+    // STRICT Lesson-Scoped Filtering: NEVER pick questions outside selected lessons!
+    if (selectedLessons.length > 0) {
+      officialPool = questionSelectionService.filterOfficialPoolByLessons({
+        officialPool,
+        questionLessonMap,
+        selectedLessonIds: selectedLessons.map((l) => l.id),
+      });
+    }
 
-    if (input.selection_mode !== "MANUAL") {
+    let blueprintItems: ExamBlueprintItemRecord[] = [];
+    let blueprintSnapshot: Record<string, unknown> = {
+      selected_lesson_ids: selectedLessons.map((l) => l.id),
+      selected_lesson_labels: selectedLessons.map((l) => formatLessonLabel(l)),
+    };
+
+    const isDirectLessonRandom =
+      input.selection_mode === "AUTO" &&
+      !input.blueprint_id &&
+      selectedLessons.length > 0;
+
+    if (input.selection_mode !== "MANUAL" && !isDirectLessonRandom) {
       if (!input.blueprint_id) {
         throw new BusinessRuleError(
-          "Chế độ Tự động / Kết hợp bắt buộc chọn Ma trận đề thi.",
+          "Chế độ Tự động / Kết hợp bắt buộc chọn Ma trận đề thi hoặc chọn Bài học với số lượng câu hỏi.",
           "BLUEPRINT_REQUIRED"
         );
       }
       const blueprint = await blueprintsRepo.findById(input.blueprint_id);
       if (!blueprint) throw new NotFoundError("Không tìm thấy Ma trận đề thi.");
       blueprintItems = await blueprintsRepo.listItemsByBlueprint(blueprint.id);
-      blueprintSnapshot = { blueprint, items: blueprintItems };
+      blueprintSnapshot = {
+        ...blueprintSnapshot,
+        blueprint,
+        items: blueprintItems,
+      };
     }
 
-    // Delegate selection algorithm to Strategy Pattern
-    const strategy = QuestionSelectionStrategyFactory.create(input.selection_mode);
-    const selectedSlots = strategy.select({
-      officialPool,
-      blueprintItems,
-      selectedQuestionIds: input.selected_question_ids,
-      totalPoints: input.total_points,
-      avoidRecentReuse: input.avoid_recent_reuse,
-      topicNames: new Map(topics.map((t) => [t.id, t.name])),
-    });
+    // Delegate selection algorithm to Lesson-Scoped Random or Strategy Pattern
+    const selectedSlots = isDirectLessonRandom
+      ? questionSelectionService.selectRandomFromSelectedLessons({
+          lessonScopedPool: officialPool,
+          selectedLessons,
+          questionLessonMap,
+          questionCount: input.question_count ?? 10,
+          totalPoints: input.total_points,
+          avoidRecentReuse: input.avoid_recent_reuse,
+        })
+      : QuestionSelectionStrategyFactory.create(input.selection_mode).select({
+          officialPool,
+          blueprintItems,
+          selectedQuestionIds: input.selected_question_ids,
+          totalPoints: input.total_points,
+          avoidRecentReuse: input.avoid_recent_reuse,
+          topicNames: new Map(topics.map((t) => [t.id, t.name])),
+        });
 
     const sumPoints = Number(
       selectedSlots.reduce((sum, s) => sum + s.points, 0).toFixed(2)
@@ -188,12 +245,15 @@ export class ExamGeneratorService {
         const verOpts = optionsByVersion.get(approvedVer.id) ?? [];
         const shouldShuffleOpts =
           input.shuffle_options && (vIdx > 0 || input.variant_count === 1);
-        const snapshot = ExamSnapshotFactory.createFrozenSnapshot(
-          slot.question,
-          approvedVer,
-          verOpts,
-          shouldShuffleOpts
-        );
+        const snapshot: FrozenQuestionSnapshot = {
+          ...ExamSnapshotFactory.createFrozenSnapshot(
+            slot.question,
+            approvedVer,
+            verOpts,
+            shouldShuffleOpts
+          ),
+          source_lesson_ids: questionLessonMap.get(slot.question.id) ?? [],
+        };
         return {
           exam_version_id: versionId,
           source_question_id: slot.question.id,

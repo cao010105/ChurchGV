@@ -335,6 +335,7 @@ export interface FrozenQuestionSnapshot {
   explanation_html: string;
   rubric_text: string;
   attachment_ids: string[];
+  source_lesson_ids?: string[];
 }
 
 export interface ExamQuestionRecord {
@@ -485,6 +486,35 @@ export interface SystemSettingRecord {
   updated_at: string;
   updated_by: string;
 }
+
+export interface QuestionLessonRecord {
+  id: string;
+  question_id: string;
+  lesson_id: string;
+  class_id: string;
+  created_at: string;
+  created_by: string;
+}
+
+export interface ImportBatchRecord {
+  id: string;
+  file_name: string;
+  imported_by: string;
+  total_rows: number;
+  valid_rows: number;
+  imported_rows: number;
+  error_rows: number;
+  mode: "VALID_ONLY" | "ALL_OR_NOTHING";
+  status: "COMPLETED" | "PARTIAL" | "FAILED";
+  idempotency_key: string;
+  summary_json: string;
+  created_at: string;
+}
+
+export type LessonMigrationStatus =
+  | "OK"
+  | "NEEDS_LESSON_ASSIGNMENT"
+  | "NEEDS_DATA_REVIEW";
 
 // --- Auth & Authorization Context ---
 

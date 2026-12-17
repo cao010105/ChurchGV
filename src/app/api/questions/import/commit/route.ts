@@ -13,10 +13,16 @@ export async function POST(req: Request) {
       rows: RawImportRow[];
       submitToApproval?: boolean;
       skipDuplicates?: boolean;
+      mode?: "VALID_ONLY" | "ALL_OR_NOTHING";
+      fileName?: string;
+      idempotencyKey?: string;
     };
     const result = await commitBulkImportRows(actor, body.rows ?? [], {
-      submitToApproval: Boolean(body.submitToApproval),
+      submitToApproval: body.submitToApproval ?? true,
       skipDuplicates: body.skipDuplicates ?? true,
+      mode: body.mode ?? "VALID_ONLY",
+      fileName: body.fileName,
+      idempotencyKey: body.idempotencyKey,
     });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

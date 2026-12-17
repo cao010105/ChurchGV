@@ -34,6 +34,8 @@ export const createQuestionSchema = z
     class_id: z.string().min(1, "Vui lòng chọn Lớp học"),
     subject_id: z.string().min(1, "Vui lòng chọn Môn học"),
     lesson_id: z.string().optional().default(""),
+    lesson_ids: z.array(z.string()).optional().default([]),
+    require_lessons: z.boolean().optional().default(false),
     topic_id: z.string().optional().default(""),
     question_type: questionTypeSchema,
     difficulty_level: difficultyLevelSchema,
@@ -51,6 +53,20 @@ export const createQuestionSchema = z
     submit_immediately: z.boolean().optional().default(false),
   })
   .superRefine((data, ctx) => {
+    const mergedLessons = Array.from(
+      new Set([
+        ...data.lesson_ids.map((x) => x.trim()).filter(Boolean),
+        ...(data.lesson_id.trim() ? [data.lesson_id.trim()] : []),
+      ])
+    );
+    if (data.require_lessons && mergedLessons.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["lesson_ids"],
+        message: "Vui lòng chọn ít nhất 1 Bài học thuộc lớp đã chọn.",
+      });
+    }
+
     const choiceTypes = ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE"];
     if (choiceTypes.includes(data.question_type)) {
       if (data.options.length < 2) {

@@ -25,8 +25,8 @@ describe("Phase 1 – Schema, Authentication, RBAC, Users, Classes & Subjects", 
     delete process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL;
   });
 
-  it("defines all 43 required tables/sheets (29 core + 12 AI + 2 Approval Email/Escalation) with id as primary key", () => {
-    expect(SHEET_NAMES).toHaveLength(43);
+  it("defines all 45 required tables/sheets (29 core + 12 AI + 2 Approval Email/Escalation + 2 QuestionLessons/ImportBatches) with id as primary key", () => {
+    expect(SHEET_NAMES).toHaveLength(45);
     for (const sheet of SHEET_NAMES) {
       expect(SHEET_HEADERS[sheet][0]).toBe("id");
     }

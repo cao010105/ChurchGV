@@ -20,6 +20,7 @@ import {
   QUESTION_TYPE_LABELS,
 } from "@/lib/question-labels";
 import { formatContentGroupLabel } from "@/lib/ui/labels";
+import { filterLessonsByClass } from "@/lib/curriculum-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -83,6 +84,7 @@ export function QuestionBankManager({
   const [search, setSearch] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [classId, setClassId] = useState("");
+  const [lessonId, setLessonId] = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [difficulty, setDifficulty] = useState<DifficultyLevel | "">("");
   const [questionType, setQuestionType] = useState<QuestionType | "">("");
@@ -101,6 +103,7 @@ export function QuestionBankManager({
     search?: string;
     department_id?: string;
     class_id?: string;
+    lesson_id?: string;
     subject_id?: string;
     difficulty_level?: string;
     question_type?: string;
@@ -122,6 +125,8 @@ export function QuestionBankManager({
           : departmentId;
       const qClass =
         override && "class_id" in override ? (override.class_id ?? "") : classId;
+      const qLesson =
+        override && "lesson_id" in override ? (override.lesson_id ?? "") : lessonId;
       const qSubject = override?.subject_id ?? subjectId;
       const qDiff = override?.difficulty_level ?? difficulty;
       const qType = override?.question_type ?? questionType;
@@ -130,6 +135,7 @@ export function QuestionBankManager({
       if (qSearch) params.set("search", qSearch);
       if (qDept) params.set("department_id", qDept);
       if (qClass) params.set("class_id", qClass);
+      if (qLesson) params.set("lesson_id", qLesson);
       if (qSubject) params.set("subject_id", qSubject);
       if (qDiff) params.set("difficulty_level", qDiff);
       if (qType) params.set("question_type", qType);
@@ -263,17 +269,38 @@ export function QuestionBankManager({
                 onDepartmentChange={(dept) => {
                   setDepartmentId(dept);
                   setClassId("");
-                  fetchQuestions({ department_id: dept, class_id: "" });
+                  setLessonId("");
+                  fetchQuestions({ department_id: dept, class_id: "", lesson_id: "" });
                 }}
                 onClassChange={(cls) => {
                   setClassId(cls);
-                  fetchQuestions({ department_id: departmentId, class_id: cls });
+                  setLessonId("");
+                  fetchQuestions({ department_id: departmentId, class_id: cls, lesson_id: "" });
                 }}
                 allClasses={classes}
                 mode="filter"
                 showLabels={false}
               />
             </div>
+
+            <select
+              value={lessonId}
+              disabled={!classId}
+              onChange={(e) => {
+                setLessonId(e.target.value);
+                fetchQuestions({ lesson_id: e.target.value });
+              }}
+              className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+            >
+              <option value="">
+                {!classId ? "Chọn Lớp để lọc Bài học" : "Tất cả Bài học"}
+              </option>
+              {filterLessonsByClass(lessons, classId, subjectId).map((l) => (
+                <option key={l.id} value={l.id}>
+                  Bài {l.lesson_number}: {l.title}
+                </option>
+              ))}
+            </select>
 
             <select
               value={subjectId}
@@ -371,7 +398,7 @@ export function QuestionBankManager({
                   <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
                     <th className="py-2.5 pr-3">Mã</th>
                     <th className="py-2.5 pr-3">Nội dung câu hỏi</th>
-                    <th className="py-2.5 pr-3">Lớp / Môn</th>
+                    <th className="py-2.5 pr-3">Ngành / Lớp / Bài học</th>
                     <th className="py-2.5 pr-3">Loại &amp; Độ khó</th>
                     <th className="py-2.5 pr-3">Trạng thái duyệt</th>
                     <th className="py-2.5 text-right">Thao tác</th>
@@ -402,20 +429,31 @@ export function QuestionBankManager({
                         </td>
                         <td className="py-3 pr-3 text-xs">
                           <div className="font-medium text-slate-800">
+                            {q.department_name ? `${q.department_name} • ` : ""}
                             {q.class_name}
                           </div>
                           <div className="text-slate-500">{q.subject_name}</div>
-                          <div className="mt-0.5 text-[11px]">
-                            {q.topic_name ? (
-                              <span className="text-[var(--color-primary)]">
-                                Chủ đề: {q.topic_name}
-                              </span>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {q.lesson_names && q.lesson_names.length > 0 ? (
+                              q.lesson_names.map((ln, idx) => (
+                                <span
+                                  key={idx}
+                                  className="inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-800"
+                                >
+                                  {ln}
+                                </span>
+                              ))
                             ) : (
-                              <span className="text-[var(--color-warning)]">
-                                Chưa gắn chủ đề
+                              <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+                                Cần gắn bài học
                               </span>
                             )}
                           </div>
+                          {q.topic_name && (
+                            <div className="mt-0.5 text-[11px] text-[var(--color-primary)]">
+                              Chủ đề: {q.topic_name}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 pr-3 text-xs">
                           <div>{QUESTION_TYPE_LABELS[q.question_type]}</div>
@@ -561,9 +599,22 @@ export function QuestionBankManager({
                   Chi tiết câu hỏi {detail.code}
                 </h3>
                 <p className="text-xs text-slate-500">
+                  {detail.department_name ? `${detail.department_name} • ` : ""}
                   {detail.class_name} • {detail.subject_name} •{" "}
                   {QUESTION_TYPE_LABELS[detail.question_type]}
                 </p>
+                {detail.lesson_names && detail.lesson_names.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {detail.lesson_names.map((ln, idx) => (
+                      <span
+                        key={idx}
+                        className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-800"
+                      >
+                        {ln}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               <button
                 type="button"

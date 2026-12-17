@@ -1,16 +1,37 @@
 import ExcelJS from "exceljs";
-import { classesRepo, subjectsRepo } from "@/lib/db/repositories";
+import { getTableStore } from "@/lib/db";
+import { curriculumRepo } from "@/lib/db/curriculum-repositories";
 import { computeQuestionHash, questionsRepo } from "@/lib/db/question-repositories";
+import { classesRepo, subjectsRepo } from "@/lib/db/repositories";
 import { assertPermission } from "@/lib/rbac/authorization";
-import { createId } from "@/lib/utils";
+import { createId, nowIso } from "@/lib/utils";
 import { createQuestionSchema } from "@/lib/validators/phase2";
-import type { ActorContext, DifficultyLevel, QuestionType } from "@/types/domain";
+import {
+  excelTemplateService,
+  MAIN_SHEET_NAME,
+} from "@/modules/imports/application/excel-template-service";
+import {
+  buildLessonCode,
+  formatLessonLabel,
+} from "@/modules/questions/application/question-lesson-service";
+import type {
+  ActorContext,
+  DifficultyLevel,
+  ImportBatchRecord,
+  LessonRecord,
+  QuestionType,
+} from "@/types/domain";
 import { createQuestion } from "./question-service";
 
 export interface RawImportRow {
   rowNumber: number;
+  department_code?: string;
+  department_name?: string;
   class_code: string;
+  class_name?: string;
   subject_code: string;
+  lesson_codes?: string;
+  lesson_names?: string;
   question_type: string;
   difficulty_level: string;
   stem_html: string;
@@ -18,12 +39,15 @@ export interface RawImportRow {
   option_b: string;
   option_c: string;
   option_d: string;
+  option_e?: string;
   correct_answer: string;
   explanation_html: string;
   suggested_points: string;
   source_reference: string;
   passage_text: string;
   scripture_citation: string;
+  notes?: string;
+  format?: "V2_HIERARCHICAL" | "LEGACY";
 }
 
 export interface ValidatedImportRow {
@@ -33,8 +57,13 @@ export interface ValidatedImportRow {
   isDuplicate: boolean;
   errors: string[];
   resolved?: {
+    department_id: string;
+    department_name: string;
     class_id: string;
+    class_name: string;
     subject_id: string;
+    lesson_ids: string[];
+    lesson_labels: string[];
     question_type: QuestionType;
     difficulty_level: DifficultyLevel;
   };
@@ -59,42 +88,19 @@ export const IMPORT_COLUMNS = [
 ] as const;
 
 export async function generateImportTemplateBuffer(): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet("QuestionsImport");
-  sheet.columns = IMPORT_COLUMNS.map((c) => ({
-    header: c.header,
-    key: c.key,
-    width: c.width,
-  }));
-
-  sheet.getRow(1).font = { bold: true };
-  sheet.addRow({
-    class_code: "THIEU",
-    subject_code: "GL_CAN_BAN",
-    question_type: "SINGLE_CHOICE",
-    difficulty_level: "REMEMBER",
-    stem_html: "Có bao nhiêu Bí tích trong Giáo hội Công giáo?",
-    option_a: "5 Bí tích",
-    option_b: "7 Bí tích",
-    option_c: "10 Bí tích",
-    option_d: "12 Bí tích",
-    correct_answer: "B",
-    explanation_html: "Giáo hội Công giáo có 7 Bí tích do Chúa Giêsu thiết lập.",
-    suggested_points: "1",
-    source_reference: "Sách Giáo Lý Công Giáo số 1113",
-    passage_text: "",
-    scripture_citation: "",
-  });
-
-  const arrayBuffer = await workbook.xlsx.writeBuffer();
-  return Buffer.from(arrayBuffer);
+  return excelTemplateService.generateDynamicTemplateBuffer();
 }
 
 function buildQuestionPayloadFromRow(
   raw: RawImportRow,
-  classId: string,
-  subjectId: string,
-  submitImmediately: boolean
+  resolved: {
+    department_id: string;
+    class_id: string;
+    subject_id: string;
+    lesson_ids: string[];
+  },
+  submitImmediately: boolean,
+  requireLessons: boolean
 ) {
   const qType = raw.question_type.trim().toUpperCase() as QuestionType;
   const diff = raw.difficulty_level.trim().toUpperCase() as DifficultyLevel;
@@ -112,10 +118,11 @@ function buildQuestionPayloadFromRow(
   }> = [];
 
   const rawOpts: Array<[string, string]> = [
-    ["A", raw.option_a],
-    ["B", raw.option_b],
-    ["C", raw.option_c],
-    ["D", raw.option_d],
+    ["A", raw.option_a ?? ""],
+    ["B", raw.option_b ?? ""],
+    ["C", raw.option_c ?? ""],
+    ["D", raw.option_d ?? ""],
+    ["E", raw.option_e ?? ""],
   ];
 
   if (qType === "SINGLE_CHOICE" || qType === "MULTIPLE_CHOICE" || qType === "TRUE_FALSE") {
@@ -146,26 +153,48 @@ function buildQuestionPayloadFromRow(
   }
 
   return {
-    class_id: classId,
-    subject_id: subjectId,
+    department_id: resolved.department_id,
+    class_id: resolved.class_id,
+    subject_id: resolved.subject_id,
+    lesson_id: resolved.lesson_ids[0] ?? "",
+    lesson_ids: resolved.lesson_ids,
+    require_lessons: requireLessons,
     question_type: qType,
     difficulty_level: diff,
     stem_html: raw.stem_html.trim(),
-    passage_text: raw.passage_text.trim(),
-    scripture_citation: raw.scripture_citation.trim(),
+    passage_text: (raw.passage_text ?? "").trim(),
+    scripture_citation: (raw.scripture_citation ?? "").trim(),
     options,
     answer_key_text: raw.correct_answer.trim(),
-    explanation_html: raw.explanation_html.trim(),
+    explanation_html: (raw.explanation_html ?? "").trim(),
     rubric_text:
       qType === "SHORT_ESSAY" || qType === "LONG_ESSAY"
-        ? raw.explanation_html.trim() || raw.correct_answer.trim()
+        ? (raw.explanation_html ?? "").trim() || raw.correct_answer.trim()
         : "",
     suggested_points: Number(raw.suggested_points) || 1,
-    source_reference: raw.source_reference.trim(),
-    notes: "Nhập hàng loạt từ Excel/CSV",
+    source_reference: (raw.source_reference ?? "").trim(),
+    notes: (raw.notes ?? "").trim() || "Nhập hàng loạt từ Excel",
     image_url: "",
     submit_immediately: submitImmediately,
   };
+}
+
+function normalizeHeaderKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+}
+
+function cellToString(val: unknown): string {
+  if (val === null || val === undefined) return "";
+  if (typeof val === "object" && "text" in (val as Record<string, unknown>)) {
+    return String((val as { text?: unknown }).text ?? "").trim();
+  }
+  if (typeof val === "object" && "result" in (val as Record<string, unknown>)) {
+    return String((val as { result?: unknown }).result ?? "").trim();
+  }
+  return String(val).trim();
 }
 
 export async function parseExcelOrCsvBuffer(
@@ -202,30 +231,50 @@ export async function parseExcelOrCsvBuffer(
       return cells;
     };
 
-    const headers = parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
+    const headers = parseCsvLine(lines[0]).map(normalizeHeaderKey);
+    const isV2 =
+      headers.includes("manganh") ||
+      headers.includes("malop") ||
+      headers.includes("mabaihoc");
+
     for (let i = 1; i < lines.length; i++) {
       const vals = parseCsvLine(lines[i]);
-      const get = (key: string) => {
-        const idx = headers.indexOf(key);
-        return idx >= 0 ? (vals[idx] ?? "").trim() : "";
+      const getAny = (...keys: string[]) => {
+        for (const k of keys) {
+          const idx = headers.indexOf(normalizeHeaderKey(k));
+          if (idx >= 0 && vals[idx] !== undefined) return vals[idx].trim();
+        }
+        return "";
       };
+      const stem = getAny("NoiDungCauHoi", "stem_html");
+      const classCode = getAny("MaLop", "class_code");
+      if (!stem && !classCode && !getAny("MaNganh", "department_code")) continue;
+
       rows.push({
         rowNumber: i + 1,
-        class_code: get("class_code"),
-        subject_code: get("subject_code"),
-        question_type: get("question_type"),
-        difficulty_level: get("difficulty_level"),
-        stem_html: get("stem_html"),
-        option_a: get("option_a"),
-        option_b: get("option_b"),
-        option_c: get("option_c"),
-        option_d: get("option_d"),
-        correct_answer: get("correct_answer"),
-        explanation_html: get("explanation_html"),
-        suggested_points: get("suggested_points") || "1",
-        source_reference: get("source_reference"),
-        passage_text: get("passage_text"),
-        scripture_citation: get("scripture_citation"),
+        department_code: getAny("MaNganh", "department_code"),
+        department_name: getAny("TenNganh", "department_name"),
+        class_code: classCode,
+        class_name: getAny("TenLop", "class_name"),
+        subject_code: getAny("MaMonHoc", "subject_code"),
+        lesson_codes: getAny("MaBaiHoc", "lesson_codes", "lesson_code"),
+        lesson_names: getAny("TenBaiHoc", "lesson_names"),
+        question_type: getAny("LoaiCauHoi", "question_type"),
+        difficulty_level: getAny("MucDo", "difficulty_level"),
+        stem_html: stem,
+        option_a: getAny("DapAnA", "option_a"),
+        option_b: getAny("DapAnB", "option_b"),
+        option_c: getAny("DapAnC", "option_c"),
+        option_d: getAny("DapAnD", "option_d"),
+        option_e: getAny("DapAnE", "option_e"),
+        correct_answer: getAny("DapAnDung", "correct_answer"),
+        explanation_html: getAny("GiaiThich", "explanation_html"),
+        suggested_points: getAny("DiemMacDinh", "suggested_points") || "1",
+        source_reference: getAny("NguonThamKhao", "source_reference"),
+        passage_text: getAny("DoanTrich", "passage_text"),
+        scripture_citation: getAny("TrichDanKinhThanh", "scripture_citation"),
+        notes: getAny("GhiChu", "notes"),
+        format: isV2 ? "V2_HIERARCHICAL" : "LEGACY",
       });
     }
     return rows;
@@ -234,45 +283,66 @@ export async function parseExcelOrCsvBuffer(
   // Excel .xlsx
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
-  const sheet = workbook.worksheets[0];
+
+  // Prefer DANH_SACH_CAU_HOI (new 6-sheet template), fall back to QuestionsImport or first sheet
+  const sheet =
+    workbook.getWorksheet(MAIN_SHEET_NAME) ??
+    workbook.getWorksheet("QuestionsImport") ??
+    workbook.worksheets[0];
   if (!sheet) return [];
 
   const headerMap = new Map<string, number>();
   sheet.getRow(1).eachCell((cell, colNumber) => {
-    headerMap.set(String(cell.value ?? "").trim().toLowerCase(), colNumber);
+    headerMap.set(normalizeHeaderKey(cellToString(cell.value)), colNumber);
   });
+
+  const isV2 =
+    sheet.name === MAIN_SHEET_NAME ||
+    headerMap.has("manganh") ||
+    headerMap.has("mabaihoc");
 
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
-    const get = (key: string) => {
-      const col = headerMap.get(key);
-      if (!col) return "";
-      const val = row.getCell(col).value;
-      if (val && typeof val === "object" && "text" in val) {
-        return String((val as { text?: unknown }).text ?? "").trim();
+    const getAny = (...keys: string[]) => {
+      for (const k of keys) {
+        const col = headerMap.get(normalizeHeaderKey(k));
+        if (col) {
+          return cellToString(row.getCell(col).value);
+        }
       }
-      return String(val ?? "").trim();
+      return "";
     };
-    const stem = get("stem_html");
-    if (!stem && !get("class_code") && !get("subject_code")) return;
+    const stem = getAny("NoiDungCauHoi", "stem_html");
+    const classCode = getAny("MaLop", "class_code");
+    const deptCode = getAny("MaNganh", "department_code");
+    const subCode = getAny("MaMonHoc", "subject_code");
+    if (!stem && !classCode && !deptCode && !subCode) return;
 
     rows.push({
       rowNumber,
-      class_code: get("class_code"),
-      subject_code: get("subject_code"),
-      question_type: get("question_type"),
-      difficulty_level: get("difficulty_level"),
+      department_code: deptCode,
+      department_name: getAny("TenNganh", "department_name"),
+      class_code: classCode,
+      class_name: getAny("TenLop", "class_name"),
+      subject_code: subCode,
+      lesson_codes: getAny("MaBaiHoc", "lesson_codes", "lesson_code"),
+      lesson_names: getAny("TenBaiHoc", "lesson_names"),
+      question_type: getAny("LoaiCauHoi", "question_type"),
+      difficulty_level: getAny("MucDo", "difficulty_level"),
       stem_html: stem,
-      option_a: get("option_a"),
-      option_b: get("option_b"),
-      option_c: get("option_c"),
-      option_d: get("option_d"),
-      correct_answer: get("correct_answer"),
-      explanation_html: get("explanation_html"),
-      suggested_points: get("suggested_points") || "1",
-      source_reference: get("source_reference"),
-      passage_text: get("passage_text"),
-      scripture_citation: get("scripture_citation"),
+      option_a: getAny("DapAnA", "option_a"),
+      option_b: getAny("DapAnB", "option_b"),
+      option_c: getAny("DapAnC", "option_c"),
+      option_d: getAny("DapAnD", "option_d"),
+      option_e: getAny("DapAnE", "option_e"),
+      correct_answer: getAny("DapAnDung", "correct_answer"),
+      explanation_html: getAny("GiaiThich", "explanation_html"),
+      suggested_points: getAny("DiemMacDinh", "suggested_points") || "1",
+      source_reference: getAny("NguonThamKhao", "source_reference"),
+      passage_text: getAny("DoanTrich", "passage_text"),
+      scripture_citation: getAny("TrichDanKinhThanh", "scripture_citation"),
+      notes: getAny("GhiChu", "notes"),
+      format: isV2 ? "V2_HIERARCHICAL" : "LEGACY",
     });
   });
 
@@ -281,32 +351,139 @@ export async function parseExcelOrCsvBuffer(
 
 export async function validateImportRows(
   actor: ActorContext | null,
-  rawRows: RawImportRow[]
+  rawRows: RawImportRow[],
+  options?: { requireLessons?: boolean }
 ): Promise<ValidatedImportRow[]> {
   assertPermission(actor, "questions", "CREATE");
 
-  const [classes, subjects, existingQuestions] = await Promise.all([
+  const [allClasses, subjects, lessons, existingQuestions] = await Promise.all([
     classesRepo.list(),
     subjectsRepo.list(),
+    curriculumRepo.listLessons(),
     questionsRepo.listQuestions(),
   ]);
 
-  const classByCode = new Map(classes.map((c) => [c.code.toUpperCase(), c]));
+  const classByCode = new Map(allClasses.map((c) => [c.code.toUpperCase(), c]));
+  const classById = new Map(allClasses.map((c) => [c.id, c]));
   const subjectByCode = new Map(subjects.map((s) => [s.code.toUpperCase(), s]));
+  const defaultSubject = subjects.find((s) => s.status === "ACTIVE") ?? subjects[0];
+
+  // Build lesson lookup by deterministic MaBaiHoc (CLASS_CODE_BAI_01) AND by lesson.id
+  const lessonByCode = new Map<string, LessonRecord>();
+  const lessonById = new Map<string, LessonRecord>();
+  for (const l of lessons) {
+    lessonById.set(l.id, l);
+    lessonByCode.set(l.id.toUpperCase(), l);
+    const cls = classById.get(l.class_id);
+    if (cls) {
+      const code = buildLessonCode(cls.code, l.lesson_number, l.id).toUpperCase();
+      lessonByCode.set(code, l);
+    }
+  }
+
   const existingHashes = new Set(existingQuestions.map((q) => q.content_hash));
   const seenInBatch = new Set<string>();
 
   return rawRows.map((raw) => {
     const errors: string[] = [];
-    const cls = classByCode.get(raw.class_code.trim().toUpperCase());
-    const sub = subjectByCode.get(raw.subject_code.trim().toUpperCase());
+    const isV2 = raw.format === "V2_HIERARCHICAL" || Boolean(raw.department_code) || Boolean(raw.lesson_codes);
+    const mustHaveLessons = Boolean(options?.requireLessons) || (isV2 && lessons.length > 0);
 
-    if (!cls) errors.push(`Không tìm thấy mã ngành/lớp '${raw.class_code}'.`);
-    if (!sub) errors.push(`Không tìm thấy mã môn học '${raw.subject_code}'.`);
+    // 1. Validate Department (when provided or V2)
+    const deptCodeClean = (raw.department_code ?? "").trim().toUpperCase();
+    const dept = deptCodeClean ? classByCode.get(deptCodeClean) : undefined;
+    if (deptCodeClean) {
+      if (!dept) {
+        errors.push(`Không tìm thấy Mã Ngành "${raw.department_code}".`);
+      } else if (dept.status !== "ACTIVE") {
+        errors.push(`Ngành "${dept.name}" hiện không còn hoạt động.`);
+      }
+    } else if (isV2) {
+      errors.push("Thiếu Mã Ngành (MaNganh).");
+    }
 
+    // 2. Validate Class & Department ownership
+    const classCodeClean = (raw.class_code ?? "").trim().toUpperCase();
+    const cls = classCodeClean ? classByCode.get(classCodeClean) : undefined;
+    if (!classCodeClean) {
+      errors.push("Thiếu Mã Lớp (MaLop).");
+    } else if (!cls) {
+      errors.push(`Không tìm thấy Mã Lớp "${raw.class_code}".`);
+    } else if (cls.status !== "ACTIVE") {
+      errors.push(`Lớp "${cls.name}" hiện không còn hoạt động.`);
+    } else if (dept && cls.node_type === "CLASS" && cls.parent_id && cls.parent_id !== dept.id) {
+      errors.push(`Lớp "${cls.name}" không thuộc Ngành "${dept.name}".`);
+    }
+
+    // 3. Validate Subject (default to first active subject if MaMonHoc omitted in V2)
+    const subCodeClean = (raw.subject_code ?? "").trim().toUpperCase();
+    const sub = subCodeClean
+      ? subjectByCode.get(subCodeClean)
+      : isV2
+        ? defaultSubject
+        : undefined;
+    if (!sub) {
+      errors.push(`Không tìm thấy Mã Môn học "${raw.subject_code}".`);
+    }
+
+    // 4. Validate Lessons (supports multiple codes separated by ';')
+    const rawLessonCodes = (raw.lesson_codes ?? "")
+      .split(";")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const uniqueLessonCodes = Array.from(new Set(rawLessonCodes.map((s) => s.toUpperCase())));
+    const resolvedLessons: LessonRecord[] = [];
+
+    if (mustHaveLessons && uniqueLessonCodes.length === 0) {
+      errors.push("Thiếu Mã Bài học (MaBaiHoc). Bắt buộc nhập ít nhất 1 bài học.");
+    } else {
+      for (const code of uniqueLessonCodes) {
+        const found = lessonByCode.get(code) ?? lessonById.get(code);
+        if (!found) {
+          errors.push(`Không tìm thấy Mã Bài học "${code}".`);
+          continue;
+        }
+        if (found.status !== "ACTIVE") {
+          errors.push(`Bài học "${formatLessonLabel(found)}" đã tạm ngưng hoạt động.`);
+          continue;
+        }
+        if (cls && found.class_id !== cls.id) {
+          errors.push(
+            `Bài học "${code}" (${formatLessonLabel(found)}) không thuộc Lớp "${cls.name}".`
+          );
+          continue;
+        }
+        if (!resolvedLessons.some((x) => x.id === found.id)) {
+          resolvedLessons.push(found);
+        }
+      }
+    }
+
+    // 5. Validate Points
+    const pts = Number(raw.suggested_points);
+    if (!Number.isFinite(pts) || pts <= 0) {
+      errors.push("Điểm mặc định (DiemMacDinh) phải là số lớn hơn 0.");
+    }
+
+    // 6. Validate Content / Options / Answer Key via Zod
     let isDuplicate = false;
+    const resolvedDept =
+      cls?.node_type === "CLASS"
+        ? (dept ?? (cls.parent_id ? classById.get(cls.parent_id) : undefined))
+        : undefined;
+
     if (cls && sub) {
-      const payload = buildQuestionPayloadFromRow(raw, cls.id, sub.id, false);
+      const payload = buildQuestionPayloadFromRow(
+        raw,
+        {
+          department_id: resolvedDept?.id ?? "",
+          class_id: cls.id,
+          subject_id: sub.id,
+          lesson_ids: resolvedLessons.map((l) => l.id),
+        },
+        false,
+        false
+      );
       const parsed = createQuestionSchema.safeParse(payload);
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
@@ -329,8 +506,13 @@ export async function validateImportRows(
       resolved:
         cls && sub
           ? {
+              department_id: resolvedDept?.id ?? "",
+              department_name: resolvedDept?.name ?? "",
               class_id: cls.id,
+              class_name: cls.name,
               subject_id: sub.id,
+              lesson_ids: resolvedLessons.map((l) => l.id),
+              lesson_labels: resolvedLessons.map((l) => formatLessonLabel(l)),
               question_type: raw.question_type.trim().toUpperCase() as QuestionType,
               difficulty_level:
                 raw.difficulty_level.trim().toUpperCase() as DifficultyLevel,
@@ -341,19 +523,58 @@ export async function validateImportRows(
 }
 
 /**
- * Commits validated rows into DRAFT or PENDING (never APPROVED!).
+ * Commits validated rows into DRAFT or PENDING (NEVER APPROVED!).
+ * Records an ImportBatches audit row and prevents double-submit via idempotencyKey.
  */
 export async function commitBulkImportRows(
   actor: ActorContext | null,
   rawRows: RawImportRow[],
-  options: { submitToApproval: boolean; skipDuplicates: boolean }
+  options: {
+    submitToApproval: boolean;
+    skipDuplicates: boolean;
+    mode?: "VALID_ONLY" | "ALL_OR_NOTHING";
+    fileName?: string;
+    idempotencyKey?: string;
+    requireLessons?: boolean;
+  }
 ) {
   const active = assertPermission(actor, "questions", "CREATE");
   if (options.submitToApproval) {
     assertPermission(active, "questions", "SUBMIT");
   }
 
-  const validated = await validateImportRows(active, rawRows);
+  const store = getTableStore();
+  const mode = options.mode ?? "VALID_ONLY";
+
+  // Anti-double-submit idempotency check
+  if (options.idempotencyKey) {
+    const existingBatches = await store.getAll("ImportBatches");
+    const dup = existingBatches.find(
+      (b) =>
+        b.idempotency_key === options.idempotencyKey &&
+        b.imported_by === active.user.id
+    );
+    if (dup) {
+      throw new Error(
+        "Đợt nhập file này đã được xử lý trước đó. Vui lòng không nhấn xác nhận nhiều lần."
+      );
+    }
+  }
+
+  const validated = await validateImportRows(active, rawRows, {
+    requireLessons: options.requireLessons,
+  });
+
+  const invalidRows = validated.filter((r) => !r.valid);
+  if (mode === "ALL_OR_NOTHING" && invalidRows.length > 0) {
+    throw new Error(
+      `Chế độ nhập toàn bộ bị dừng vì có ${invalidRows.length} dòng lỗi (dòng ${invalidRows
+        .slice(0, 5)
+        .map((r) => r.rowNumber)
+        .join(", ")}...). Vui lòng sửa lỗi trước khi nhập.`
+    );
+  }
+
   const batchImportId = createId("imp");
   const createdIds: string[] = [];
   const skippedRows: Array<{ rowNumber: number; reason: string }> = [];
@@ -376,13 +597,49 @@ export async function commitBulkImportRows(
 
     const payload = buildQuestionPayloadFromRow(
       row.raw,
-      row.resolved.class_id,
-      row.resolved.subject_id,
-      options.submitToApproval
+      {
+        department_id: row.resolved.department_id,
+        class_id: row.resolved.class_id,
+        subject_id: row.resolved.subject_id,
+        lesson_ids: row.resolved.lesson_ids,
+      },
+      options.submitToApproval,
+      Boolean(options.requireLessons)
     );
     const created = await createQuestion(active, payload, { batchImportId });
     createdIds.push(created.id);
   }
+
+  const batchRecord: ImportBatchRecord = {
+    id: batchImportId,
+    file_name: options.fileName ?? "import.xlsx",
+    imported_by: active.user.id,
+    total_rows: validated.length,
+    valid_rows: validated.filter((r) => r.valid).length,
+    imported_rows: createdIds.length,
+    error_rows: skippedRows.length,
+    mode,
+    status:
+      createdIds.length === 0
+        ? "FAILED"
+        : skippedRows.length > 0
+          ? "PARTIAL"
+          : "COMPLETED",
+    idempotency_key: options.idempotencyKey ?? batchImportId,
+    summary_json: JSON.stringify({
+      importedCount: createdIds.length,
+      skippedCount: skippedRows.length,
+    }),
+    created_at: nowIso(),
+  };
+
+  await store.insert("ImportBatches", {
+    ...batchRecord,
+    total_rows: String(batchRecord.total_rows),
+    valid_rows: String(batchRecord.valid_rows),
+    imported_rows: String(batchRecord.imported_rows),
+    error_rows: String(batchRecord.error_rows),
+  });
 
   return {
     batchImportId,
@@ -392,4 +649,3 @@ export async function commitBulkImportRows(
     skippedRows,
   };
 }
-

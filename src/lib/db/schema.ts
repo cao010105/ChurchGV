@@ -49,6 +49,9 @@ export const SHEET_NAMES = [
   // Approval Email Notifications & Priest Escalation tables (appended non-destructively)
   "ApprovalEscalations",
   "ApprovalNotifications",
+  // Many-to-many Question <-> Lessons & Bulk Import Batch tracking (appended non-destructively)
+  "QuestionLessons",
+  "ImportBatches",
 ] as const;
 
 export type SheetName = (typeof SHEET_NAMES)[number];
@@ -598,6 +601,28 @@ export const SHEET_HEADERS: Record<SheetName, readonly string[]> = {
     "sent_at",
     "created_at",
     "idempotency_key",
+  ],
+  QuestionLessons: [
+    "id",
+    "question_id",
+    "lesson_id",
+    "class_id",
+    "created_at",
+    "created_by",
+  ],
+  ImportBatches: [
+    "id",
+    "file_name",
+    "imported_by",
+    "total_rows",
+    "valid_rows",
+    "imported_rows",
+    "error_rows",
+    "mode",
+    "status",
+    "idempotency_key",
+    "summary_json",
+    "created_at",
   ],
 };
 

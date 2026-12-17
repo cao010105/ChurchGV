@@ -6,11 +6,13 @@ import type {
   ClassRecord,
   ExamSelectionMode,
   ExamType,
+  LessonRecord,
   SubjectRecord,
 } from "@/types/domain";
 import type { BlueprintWithDetails } from "@/lib/services/blueprint-service";
 import type { QuestionListItem } from "@/lib/services/question-service";
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
+import { filterLessonsByClass } from "@/lib/curriculum-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +20,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { GuidePanel } from "@/components/shared/guide-panel";
 import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
+import {
+  LessonMultiSelector,
+  type LessonStatBadge,
+} from "@/components/shared/lesson-multi-selector";
 import {
   Card,
   CardContent,
@@ -34,15 +40,23 @@ import {
 } from "lucide-react";
 
 const WIZARD_STEPS = [
-  { id: 1, title: "Thông tin đề thi" },
-  { id: 2, title: "Cấu hình & Mã đề" },
-  { id: 3, title: "Ma trận & Chọn câu" },
-  { id: 4, title: "Xem trước & Tạo đề" },
+  { id: 1, title: "Thông tin & Lớp" },
+  { id: 2, title: "Chọn Bài học" },
+  { id: 3, title: "Cấu hình & Mã đề" },
+  { id: 4, title: "Chọn câu / Random" },
+  { id: 5, title: "Xem trước & Tạo đề" },
 ] as const;
+
+const SELECTION_MODE_LABELS: Record<ExamSelectionMode, string> = {
+  AUTO: "Tự động theo Bài học",
+  MANUAL: "Chọn thủ công",
+  HYBRID: "Kết hợp Ma trận",
+};
 
 interface ExamCreatorWizardProps {
   classes: ClassRecord[];
   subjects: SubjectRecord[];
+  lessons?: LessonRecord[];
   blueprints: BlueprintWithDetails[];
   approvedQuestions: QuestionListItem[];
 }
@@ -50,6 +64,7 @@ interface ExamCreatorWizardProps {
 export function ExamCreatorWizard({
   classes,
   subjects,
+  lessons = [],
   blueprints,
   approvedQuestions,
 }: ExamCreatorWizardProps) {
@@ -59,6 +74,8 @@ export function ExamCreatorWizard({
   const [departmentId, setDepartmentId] = useState("");
   const [classId, setClassId] = useState("");
   const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
+  const [selectedLessonIds, setSelectedLessonIds] = useState<string[]>([]);
+  const [questionCount, setQuestionCount] = useState("10");
   const [examType, setExamType] = useState<ExamType>("MIDTERM");
   const [examDate, setExamDate] = useState(
     new Date().toISOString().slice(0, 10)
@@ -66,7 +83,7 @@ export function ExamCreatorWizard({
   const [durationMinutes, setDurationMinutes] = useState("45");
   const [totalPoints, setTotalPoints] = useState("10");
   const [selectionMode, setSelectionMode] = useState<ExamSelectionMode>("AUTO");
-  const [blueprintId, setBlueprintId] = useState(blueprints[0]?.id ?? "");
+  const [blueprintId, setBlueprintId] = useState("");
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
   const [variantCount, setVariantCount] = useState("2");
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
@@ -78,6 +95,23 @@ export function ExamCreatorWizard({
   const selectedClass = classes.find((c) => c.id === classId);
   const selectedSubject = subjects.find((s) => s.id === subjectId);
   const selectedBlueprint = blueprints.find((b) => b.id === blueprintId);
+  const classLessons = filterLessonsByClass(lessons, classId, subjectId);
+
+  // Per-lesson APPROVED stats for Step 2
+  const statsByLessonId: Record<string, LessonStatBadge> = {};
+  for (const l of classLessons) {
+    const approvedInLesson = approvedQuestions.filter(
+      (q) =>
+        q.status === "APPROVED" &&
+        q.class_id === classId &&
+        (!subjectId || q.subject_id === subjectId) &&
+        (q.lesson_ids?.includes(l.id) || q.lesson_id === l.id)
+    ).length;
+    statsByLessonId[l.id] = {
+      total: approvedInLesson,
+      approved: approvedInLesson,
+    };
+  }
 
   const matchingBlueprints = blueprints.filter(
     (b) =>
@@ -85,12 +119,21 @@ export function ExamCreatorWizard({
       (!subjectId || b.subject_id === subjectId)
   );
 
-  const matchingApproved = approvedQuestions.filter(
-    (q) =>
-      q.status === "APPROVED" &&
-      (!classId || q.class_id === classId) &&
-      (!subjectId || q.subject_id === subjectId)
-  );
+  // STRICT: Only APPROVED questions belonging to selectedLessonIds!
+  const selectedLessonSet = new Set(selectedLessonIds);
+  const matchingApproved = approvedQuestions.filter((q) => {
+    if (q.status !== "APPROVED") return false;
+    if (classId && q.class_id !== classId) return false;
+    if (subjectId && q.subject_id !== subjectId) return false;
+    if (selectedLessonSet.size === 0) return false;
+    const qLessons =
+      q.lesson_ids && q.lesson_ids.length > 0
+        ? q.lesson_ids
+        : q.lesson_id
+          ? [q.lesson_id]
+          : [];
+    return qLessons.some((lid) => selectedLessonSet.has(lid));
+  });
 
   function toggleQuestion(id: string) {
     setSelectedQuestionIds((prev) =>
@@ -114,15 +157,34 @@ export function ExamCreatorWizard({
         return;
       }
     }
-    if (step === 3 && selectionMode === "MANUAL" && selectedQuestionIds.length === 0) {
-      setError("Chế độ Thủ công cần chọn ít nhất 1 câu hỏi APPROVED.");
+    if (step === 2) {
+      if (selectedLessonIds.length === 0) {
+        setError("Vui lòng chọn ít nhất một Bài học để làm phạm vi ra đề.");
+        return;
+      }
+    }
+    if (step === 4 && selectionMode === "MANUAL" && selectedQuestionIds.length === 0) {
+      setError("Chế độ Thủ công cần chọn ít nhất 1 câu hỏi đã duyệt thuộc các bài học đã chọn.");
       return;
     }
-    if (step === 3 && selectionMode !== "MANUAL" && !blueprintId) {
-      setError("Chế độ Tự động / Kết hợp cần chọn một Ma trận đề thi.");
+    if (step === 4 && selectionMode === "HYBRID" && !blueprintId) {
+      setError("Chế độ Kết hợp cần chọn một Ma trận đề thi.");
       return;
     }
-    setStep((s) => Math.min(4, s + 1));
+    if (step === 4 && selectionMode === "AUTO" && !blueprintId) {
+      const need = Number(questionCount) || 0;
+      if (need <= 0) {
+        setError("Vui lòng nhập số lượng câu hỏi muốn lấy ngẫu nhiên (> 0).");
+        return;
+      }
+      if (matchingApproved.length < need) {
+        setError(
+          `Không đủ câu hỏi đã duyệt trong các bài học đã chọn (cần ${need} câu, hiện có ${matchingApproved.length} câu). Hệ thống tuyệt đối không tự động lấy câu hỏi từ các bài học khác.`
+        );
+        return;
+      }
+    }
+    setStep((s) => Math.min(5, s + 1));
   }
 
   async function handleGenerate() {
@@ -137,6 +199,9 @@ export function ExamCreatorWizard({
           department_id: departmentId,
           class_id: classId,
           subject_id: subjectId,
+          selected_lesson_ids: selectedLessonIds,
+          require_lessons: true,
+          question_count: Number(questionCount) || 10,
           exam_type: examType,
           exam_date: examDate,
           duration_minutes: Number(durationMinutes),
@@ -173,7 +238,7 @@ export function ExamCreatorWizard({
       <GuidePanel {...PAGE_GUIDES.examsCreate} />
 
       {/* Step Indicator */}
-      <ol className="grid gap-2 sm:grid-cols-4">
+      <ol className="grid gap-2 sm:grid-cols-5">
         {WIZARD_STEPS.map((s) => {
           const done = step > s.id;
           const active = step === s.id;
@@ -245,11 +310,13 @@ export function ExamCreatorWizard({
                       onDepartmentChange={(dept) => {
                         setDepartmentId(dept);
                         setClassId("");
+                        setSelectedLessonIds([]);
                         setSelectedQuestionIds([]);
                         setBlueprintId("");
                       }}
                       onClassChange={(cls) => {
                         setClassId(cls);
+                        setSelectedLessonIds([]);
                         setSelectedQuestionIds([]);
                         setBlueprintId("");
                       }}
@@ -305,7 +372,38 @@ export function ExamCreatorWizard({
             {step === 2 && (
               <>
                 <CardHeader>
-                  <CardTitle>Bước 2: Cấu hình điểm, thời gian &amp; trộn mã đề</CardTitle>
+                  <CardTitle>Bước 2: Chọn Bài học phạm vi ra đề *</CardTitle>
+                  <CardDescription>
+                    Hệ thống CHỈ lấy câu hỏi đã phê duyệt thuộc các bài học bạn chọn bên dưới. Tuyệt đối không lấy ngẫu nhiên câu hỏi từ bài khác.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <LessonMultiSelector
+                    classId={classId}
+                    lessons={classLessons}
+                    selectedLessonIds={selectedLessonIds}
+                    onChange={(nextIds) => {
+                      setSelectedLessonIds(nextIds);
+                      setSelectedQuestionIds([]);
+                    }}
+                    statsByLessonId={statsByLessonId}
+                    label="Danh sách Bài học thuộc lớp đã chọn"
+                    required
+                    maxHeightClass="max-h-72"
+                  />
+                  <div className="rounded-[var(--radius-md)] border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
+                    Tổng số câu hỏi đã phê duyệt khả dụng trong{" "}
+                    <strong>{selectedLessonIds.length} bài học đã chọn</strong>:{" "}
+                    <strong className="text-sm">{matchingApproved.length} câu</strong>
+                  </div>
+                </CardContent>
+              </>
+            )}
+
+            {step === 3 && (
+              <>
+                <CardHeader>
+                  <CardTitle>Bước 3: Cấu hình điểm, thời gian &amp; trộn mã đề</CardTitle>
                   <CardDescription>
                     Thiết lập nhiều mã đề (001, 002, 003...) với đáp án tự khớp
                     độc lập.
@@ -379,13 +477,13 @@ export function ExamCreatorWizard({
               </>
             )}
 
-            {step === 3 && (
+            {step === 4 && (
               <>
                 <CardHeader>
-                  <CardTitle>Bước 3: Chọn chế độ &amp; nguồn câu hỏi APPROVED</CardTitle>
+                  <CardTitle>Bước 4: Chọn chế độ &amp; câu hỏi thuộc Bài học đã chọn</CardTitle>
                   <CardDescription>
-                    Kho câu hỏi đã phê duyệt cho Lớp/Môn này:{" "}
-                    <strong>{matchingApproved.length} câu</strong>.
+                    Kho câu hỏi đã phê duyệt thuộc {selectedLessonIds.length} bài học đã chọn:{" "}
+                    <strong>{matchingApproved.length} câu</strong> (tuyệt đối không lấy từ bài ngoài danh sách).
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -394,18 +492,18 @@ export function ExamCreatorWizard({
                       [
                         {
                           mode: "AUTO",
-                          label: "Tự động theo Ma trận",
-                          desc: "Lấy tự động khớp từng ô Ma trận.",
+                          label: "Random có kiểm soát",
+                          desc: "Lấy ngẫu nhiên đúng trong các bài học đã chọn (hoặc theo Ma trận).",
                         },
                         {
                           mode: "MANUAL",
-                          label: "Thủ công",
-                          desc: "Tự tích chọn câu từ kho APPROVED.",
+                          label: "Chọn thủ công",
+                          desc: "Tự tích chọn câu hỏi đã duyệt thuộc các bài học đã chọn.",
                         },
                         {
                           mode: "HYBRID",
-                          label: "Kết hợp",
-                          desc: "Chọn trước & tự bù thiếu theo Ma trận.",
+                          label: "Kết hợp Ma trận",
+                          desc: "Chọn trước & tự bù thiếu theo Ma trận trong phạm vi bài học.",
                         },
                       ] as const
                     ).map((m) => (
@@ -427,7 +525,55 @@ export function ExamCreatorWizard({
                     ))}
                   </div>
 
-                  {selectionMode !== "MANUAL" && (
+                  {selectionMode === "AUTO" && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium">
+                          Số câu hỏi cần lấy ngẫu nhiên *
+                        </label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={200}
+                          value={questionCount}
+                          onChange={(e) => setQuestionCount(e.target.value)}
+                          disabled={Boolean(blueprintId)}
+                        />
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          Tối đa khả dụng hiện tại: {matchingApproved.length} câu đã duyệt.
+                        </p>
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium">
+                          Hoặc áp dụng Ma trận đề thi (tùy chọn)
+                        </label>
+                        <select
+                          value={blueprintId}
+                          onChange={(e) => {
+                            setBlueprintId(e.target.value);
+                            const bp = blueprints.find((b) => b.id === e.target.value);
+                            if (bp) {
+                              setTotalPoints(String(bp.total_points));
+                              setDurationMinutes(String(bp.duration_minutes));
+                            }
+                          }}
+                          className="h-10 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
+                        >
+                          <option value="">-- Random trực tiếp theo Bài học đã chọn --</option>
+                          {(matchingBlueprints.length > 0
+                            ? matchingBlueprints
+                            : blueprints
+                          ).map((bp) => (
+                            <option key={bp.id} value={bp.id}>
+                              {bp.title} — {bp.validation.totalQuestions} câu / {bp.total_points}đ
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectionMode === "HYBRID" && (
                     <div>
                       <label className="mb-1.5 block text-xs font-medium">
                         Chọn Ma trận đề thi *
@@ -450,9 +596,7 @@ export function ExamCreatorWizard({
                           : blueprints
                         ).map((bp) => (
                           <option key={bp.id} value={bp.id}>
-                            {bp.title} ({bp.code}) — {bp.validation.totalQuestions}{" "}
-                            câu / {bp.total_points}đ{" "}
-                            {bp.validation.valid ? "[Đủ câu]" : "[Thiếu câu]"}
+                            {bp.title} — {bp.validation.totalQuestions} câu / {bp.total_points}đ
                           </option>
                         ))}
                       </select>
@@ -503,10 +647,10 @@ export function ExamCreatorWizard({
               </>
             )}
 
-            {step === 4 && (
+            {step === 5 && (
               <>
                 <CardHeader>
-                  <CardTitle>Bước 4: Xác nhận &amp; Tạo Đề thi</CardTitle>
+                  <CardTitle>Bước 5: Xác nhận &amp; Tạo Đề thi</CardTitle>
                   <CardDescription>
                     Kiểm tra lại thông tin trước khi hệ thống tạo đề thi và mở
                     trình biên tập 2 cột.
@@ -538,7 +682,7 @@ export function ExamCreatorWizard({
                 Quay lại
               </Button>
 
-              {step < 4 ? (
+              {step < 5 ? (
                 <Button type="button" onClick={nextStep}>
                   Tiếp tục
                   <ArrowRight className="h-4 w-4" />
@@ -583,8 +727,14 @@ export function ExamCreatorWizard({
                 </span>
               </div>
               <div className="flex justify-between gap-2">
+                <span className="text-[var(--color-text-secondary)]">Bài học phạm vi:</span>
+                <span className="font-semibold text-blue-700">
+                  {selectedLessonIds.length} bài học
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
                 <span className="text-[var(--color-text-secondary)]">Chế độ chọn:</span>
-                <Badge variant="navy">{selectionMode}</Badge>
+                <Badge variant="navy">{SELECTION_MODE_LABELS[selectionMode]}</Badge>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-[var(--color-text-secondary)]">Số mã đề:</span>

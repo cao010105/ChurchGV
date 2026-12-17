@@ -54,6 +54,7 @@ const APPEND_ONLY_SHEETS = new Set<SheetName>([
   "AI_Conversations",
   "ApprovalEscalations",
   "ApprovalNotifications",
+  "ImportBatches",
 ]);
 
 function getSheetTtlMs(sheet: SheetName, defaultTtlMs: number): number {

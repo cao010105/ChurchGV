@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
+import { LessonMultiSelector } from "@/components/shared/lesson-multi-selector";
 import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
 import { buildQuestionCreatedNotification } from "@/components/notifications/notification-queue";
 import { FieldTooltip } from "@/components/shared/guide-panel";
@@ -98,7 +99,12 @@ export function QuestionFormModal({
   const [subjectId, setSubjectId] = useState(
     editingQuestion?.subject_id ?? subjects[0]?.id ?? ""
   );
-  const [lessonId, setLessonId] = useState(editingQuestion?.lesson_id ?? "");
+  const [lessonIds, setLessonIds] = useState<string[]>(() => {
+    if (editingQuestion?.lesson_ids && editingQuestion.lesson_ids.length > 0) {
+      return editingQuestion.lesson_ids;
+    }
+    return editingQuestion?.lesson_id ? [editingQuestion.lesson_id] : [];
+  });
   const [topicId, setTopicId] = useState(editingQuestion?.topic_id ?? "");
   const [questionType, setQuestionType] = useState<QuestionType>(
     editingQuestion?.question_type ?? "SINGLE_CHOICE"
@@ -178,13 +184,25 @@ export function QuestionFormModal({
 
   async function submitForm(submitImmediately: boolean) {
     setError(null);
+    if (!departmentId || !classId) {
+      const msg = "Vui lòng chọn đầy đủ Ngành và Lớp trước khi lưu câu hỏi.";
+      setError(msg);
+      return;
+    }
+    if (lessonIds.length === 0) {
+      const msg = "Vui lòng chọn ít nhất một Bài học thuộc lớp đã chọn.";
+      setError(msg);
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
         department_id: departmentId,
         class_id: classId,
         subject_id: subjectId,
-        lesson_id: lessonId,
+        lesson_id: lessonIds[0] ?? "",
+        lesson_ids: lessonIds,
+        require_lessons: true,
         topic_id: topicId,
         question_type: questionType,
         difficulty_level: difficulty,
@@ -370,7 +388,11 @@ export function QuestionFormModal({
             </div>
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-blue-800">
+                  1. Phân loại Ngành – Lớp – Bài học
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <DepartmentClassSelector
                     departmentId={departmentId}
@@ -378,12 +400,12 @@ export function QuestionFormModal({
                     onDepartmentChange={(nextDept) => {
                       setDepartmentId(nextDept);
                       setClassId("");
-                      setLessonId("");
+                      setLessonIds([]);
                       setTopicId("");
                     }}
                     onClassChange={(nextClass) => {
                       setClassId(nextClass);
-                      setLessonId("");
+                      setLessonIds([]);
                       setTopicId("");
                     }}
                     allClasses={classes}
@@ -393,13 +415,13 @@ export function QuestionFormModal({
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Môn học
+                    Môn học <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={subjectId}
                     onChange={(e) => {
                       setSubjectId(e.target.value);
-                      setLessonId("");
+                      setLessonIds([]);
                       setTopicId("");
                     }}
                     className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
@@ -412,46 +434,6 @@ export function QuestionFormModal({
                           {s.name}
                         </option>
                       ))
-                    )}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Bài học (liên kết chương trình)
-                  </label>
-                  <select
-                    value={lessonId}
-                    onChange={(e) => {
-                      const nextLesson = e.target.value;
-                      setLessonId(nextLesson);
-                      if (
-                        topicId &&
-                        !filterTopicsByClass(
-                          topics,
-                          lessons,
-                          classId,
-                          subjectId,
-                          nextLesson || undefined
-                        ).some((t) => t.id === topicId)
-                      ) {
-                        setTopicId("");
-                      }
-                    }}
-                    disabled={!classId}
-                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-                  >
-                    <option value="">
-                      {!classId
-                        ? "-- Vui lòng chọn lớp trước --"
-                        : "-- Không gắn bài học --"}
-                    </option>
-                    {filterLessonsByClass(lessons, classId, subjectId).map(
-                      (l) => (
-                        <option key={l.id} value={l.id}>
-                          Bài {l.lesson_number}: {l.title}
-                        </option>
-                      )
                     )}
                   </select>
                 </div>
@@ -471,7 +453,7 @@ export function QuestionFormModal({
                         lessons,
                         classId,
                         subjectId,
-                        lessonId || undefined
+                        lessonIds[0] || undefined
                       ).length === 0
                     }
                     className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
@@ -484,7 +466,7 @@ export function QuestionFormModal({
                               lessons,
                               classId,
                               subjectId,
-                              lessonId || undefined
+                              lessonIds[0] || undefined
                             ).length === 0
                           ? "-- Lớp này chưa có chủ đề --"
                           : "-- Chọn Chủ đề --"}
@@ -494,13 +476,38 @@ export function QuestionFormModal({
                       lessons,
                       classId,
                       subjectId,
-                      lessonId || undefined
+                      lessonIds[0] || undefined
                     ).map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name}
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <LessonMultiSelector
+                    classId={classId}
+                    lessons={filterLessonsByClass(lessons, classId, subjectId)}
+                    selectedLessonIds={lessonIds}
+                    onChange={(nextIds) => {
+                      setLessonIds(nextIds);
+                      if (
+                        topicId &&
+                        !filterTopicsByClass(
+                          topics,
+                          lessons,
+                          classId,
+                          subjectId,
+                          nextIds[0] || undefined
+                        ).some((t) => t.id === topicId)
+                      ) {
+                        setTopicId("");
+                      }
+                    }}
+                    label="Bài học áp dụng (có thể chọn 1 hoặc nhiều bài học thuộc lớp)"
+                    required
+                  />
                 </div>
 
                 <div>
@@ -560,6 +567,11 @@ export function QuestionFormModal({
                     />
                   </div>
                 </div>
+              </div>
+              </div>
+
+              <div className="pt-1 text-xs font-semibold uppercase tracking-wide text-blue-800">
+                2. Nội dung câu hỏi & Đáp án
               </div>
 
               {questionType === "PASSAGE_SCRIPTURE" && (
@@ -759,6 +771,34 @@ export function QuestionFormModal({
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Ghi chú bổ sung (nếu có)..."
                 />
+              </div>
+
+              <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3 text-xs text-slate-700">
+                <div className="font-semibold text-blue-900">
+                  Xác nhận phân loại trước khi lưu:
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                  <span>
+                    <strong>Ngành:</strong>{" "}
+                    {classes.find((c) => c.id === departmentId)?.name ?? "Chưa chọn"}
+                  </span>
+                  <span>
+                    <strong>Lớp:</strong>{" "}
+                    {classes.find((c) => c.id === classId)?.name ?? "Chưa chọn"}
+                  </span>
+                  <span>
+                    <strong>Bài học:</strong>{" "}
+                    {lessonIds.length > 0
+                      ? `${lessonIds.length} bài đã chọn`
+                      : "Chưa chọn (bắt buộc)"}
+                  </span>
+                  <span>
+                    <strong>Loại:</strong> {QUESTION_TYPE_LABELS[questionType]}
+                  </span>
+                  <span>
+                    <strong>Mức độ:</strong> {DIFFICULTY_LABELS[difficulty]}
+                  </span>
+                </div>
               </div>
             </>
           )}

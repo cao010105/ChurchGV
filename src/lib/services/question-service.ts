@@ -15,6 +15,15 @@ import {
 import { createId, nowIso } from "@/lib/utils";
 import { createQuestionSchema } from "@/lib/validators/phase2";
 import { departmentClassService } from "@/modules/classes/application/department-class-service";
+import {
+  assertValidHierarchyAndLessons,
+  buildQuestionLessonMap,
+  formatLessonLabel,
+  getQuestionLessonIds,
+  listAllQuestionLessonLinks,
+  listQuestionLessonLinksByQuestionId,
+  syncQuestionLessons,
+} from "@/modules/questions/application/question-lesson-service";
 import type {
   ActorContext,
   DifficultyLevel,
@@ -31,8 +40,12 @@ export interface QuestionListItem extends QuestionRecord {
   current_version: QuestionVersionRecord | null;
   approved_version: QuestionVersionRecord | null;
   options: QuestionOptionRecord[];
+  department_id: string;
+  department_name: string;
   class_name: string;
   subject_name: string;
+  lesson_ids: string[];
+  lesson_names: string[];
   topic_name: string;
   creator_name: string;
   latest_approver_name: string;
@@ -50,6 +63,7 @@ export interface QuestionFilterParams {
   class_id?: string;
   subject_id?: string;
   lesson_id?: string;
+  lesson_ids?: string[];
   topic_id?: string;
   difficulty_level?: DifficultyLevel | "";
   question_type?: QuestionType | "";
@@ -70,19 +84,23 @@ export async function listQuestionsForActor(
 ): Promise<{ items: QuestionListItem[]; total: number; page: number; pageSize: number }> {
   const active = assertPermission(actor, "questions", "VIEW");
 
-  const [bank, classes, subjects, users, topics] = await Promise.all([
+  const [bank, classes, subjects, users, topics, lessons, questionLessonLinks] = await Promise.all([
     questionsRepo.loadBankSnapshot(),
     classesRepo.list(),
     subjectsRepo.list(),
     usersRepo.list(),
     curriculumRepo.listTopics(),
+    curriculumRepo.listLessons(),
+    listAllQuestionLessonLinks(),
   ]);
 
   const classMap = new Map(classes.map((c) => [c.id, c]));
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
   const topicMap = new Map(topics.map((t) => [t.id, t]));
+  const lessonMap = new Map(lessons.map((l) => [l.id, l]));
   const userMap = new Map(users.map((u) => [u.id, u]));
   const versionMap = new Map(bank.versions.map((v) => [v.id, v]));
+  const questionLessonMap = buildQuestionLessonMap(bank.questions, questionLessonLinks);
 
   const optionsByVersion = new Map<string, QuestionOptionRecord[]>();
   for (const opt of bank.options) {
@@ -133,7 +151,13 @@ export async function listQuestionsForActor(
     }
     if (filters.class_id && q.class_id !== filters.class_id) return false;
     if (filters.subject_id && q.subject_id !== filters.subject_id) return false;
-    if (filters.lesson_id && q.lesson_id !== filters.lesson_id) return false;
+    const qLessonIds = questionLessonMap.get(q.id) ?? [];
+    if (filters.lesson_ids && filters.lesson_ids.length > 0) {
+      const wanted = new Set(filters.lesson_ids);
+      if (!qLessonIds.some((lid) => wanted.has(lid))) return false;
+    } else if (filters.lesson_id) {
+      if (!qLessonIds.includes(filters.lesson_id)) return false;
+    }
     if (filters.topic_id && q.topic_id !== filters.topic_id) return false;
     if (filters.difficulty_level && q.difficulty_level !== filters.difficulty_level)
       return false;
@@ -166,13 +190,26 @@ export async function listQuestionsForActor(
     const opts = (optionsByVersion.get(q.current_version_id) ?? []).sort(
       (a, b) => a.sort_order - b.sort_order
     );
+    const cls = classMap.get(q.class_id);
+    const dept = cls?.parent_id ? classMap.get(cls.parent_id) : undefined;
+    const qLessonIds = questionLessonMap.get(q.id) ?? [];
+    const qLessonNames = qLessonIds
+      .map((lid) => {
+        const l = lessonMap.get(lid);
+        return l ? formatLessonLabel(l) : "";
+      })
+      .filter(Boolean);
     return {
       ...q,
       current_version: currentVer,
       approved_version: approvedVer,
       options: opts,
-      class_name: classMap.get(q.class_id)?.name ?? q.class_id,
+      department_id: dept?.id ?? cls?.parent_id ?? "",
+      department_name: dept?.name ?? "",
+      class_name: cls?.name ?? q.class_id,
       subject_name: subjectMap.get(q.subject_id)?.name ?? q.subject_id,
+      lesson_ids: qLessonIds,
+      lesson_names: qLessonNames,
       topic_name: q.topic_id ? (topicMap.get(q.topic_id)?.name ?? q.topic_id) : "",
       creator_name: userMap.get(q.created_by)?.full_name ?? q.created_by,
       latest_approver_name: latestApproverByQuestion.get(q.id) ?? "",
@@ -196,14 +233,29 @@ export async function getQuestionDetailForActor(
     throw new AuthorizationError("Không tìm thấy câu hỏi.", 404, "NOT_FOUND");
   }
 
-  const [versions, approvals, cls, sub, creator, topics] = await Promise.all([
+  const [versions, approvals, allClasses, sub, creator, topics, lessons, links] = await Promise.all([
     questionsRepo.listVersionsByQuestion(questionId),
     approvalsRepo.listApprovalsByQuestion(questionId),
-    classesRepo.findById(q.class_id),
+    classesRepo.list(),
     subjectsRepo.findById(q.subject_id),
     usersRepo.findById(q.created_by),
     curriculumRepo.listTopics(),
+    curriculumRepo.listLessons(),
+    listQuestionLessonLinksByQuestionId(questionId),
   ]);
+
+  const cls = allClasses.find((c) => c.id === q.class_id) ?? null;
+  const dept = cls?.parent_id
+    ? (allClasses.find((c) => c.id === cls.parent_id) ?? null)
+    : null;
+  const lessonMap = new Map(lessons.map((l) => [l.id, l]));
+  const qLessonIds = getQuestionLessonIds(q, links);
+  const qLessonNames = qLessonIds
+    .map((lid) => {
+      const l = lessonMap.get(lid);
+      return l ? formatLessonLabel(l) : "";
+    })
+    .filter(Boolean);
 
   const currentVer = versions.find((v) => v.id === q.current_version_id) ?? versions[0] ?? null;
   const approvedVer = q.approved_version_id
@@ -220,8 +272,12 @@ export async function getQuestionDetailForActor(
     options,
     versions,
     approvals,
+    department_id: dept?.id ?? cls?.parent_id ?? "",
+    department_name: dept?.name ?? "",
     class_name: cls?.name ?? q.class_id,
     subject_name: sub?.name ?? q.subject_id,
+    lesson_ids: qLessonIds,
+    lesson_names: qLessonNames,
     topic_name: q.topic_id
       ? (topics.find((t) => t.id === q.topic_id)?.name ?? q.topic_id)
       : "",
@@ -249,6 +305,19 @@ export async function createQuestion(
   await departmentClassService.assertValidDepartmentClass(active, {
     departmentId: input.department_id,
     classId: input.class_id,
+  });
+
+  const mergedLessonIds = Array.from(
+    new Set([
+      ...(input.lesson_ids ?? []).map((x) => x.trim()).filter(Boolean),
+      ...(input.lesson_id?.trim() ? [input.lesson_id.trim()] : []),
+    ])
+  );
+  const hierarchyCheck = await assertValidHierarchyAndLessons({
+    departmentId: input.department_id || undefined,
+    classId: input.class_id,
+    lessonIds: mergedLessonIds,
+    requireLessons: input.require_lessons,
   });
 
   const [cls, sub, existingAll] = await Promise.all([
@@ -314,7 +383,7 @@ export async function createQuestion(
     code: generateQuestionCode(cls.code, existingAll.length),
     class_id: cls.id,
     subject_id: sub.id,
-    lesson_id: input.lesson_id,
+    lesson_id: hierarchyCheck.uniqueLessonIds[0] ?? "",
     topic_id: input.topic_id,
     content_group: sub.content_group,
     question_type: input.question_type,
@@ -330,6 +399,15 @@ export async function createQuestion(
     created_by: active.user.id,
     updated_by: active.user.id,
   });
+
+  if (hierarchyCheck.uniqueLessonIds.length > 0) {
+    await syncQuestionLessons(
+      question.id,
+      hierarchyCheck.uniqueLessonIds,
+      cls.id,
+      active.user.id
+    );
+  }
 
   await logAudit({
     userId: active.user.id,
@@ -387,6 +465,18 @@ export async function editQuestion(
     departmentId: input.department_id,
     classId: input.class_id,
   });
+  const mergedLessonIds = Array.from(
+    new Set([
+      ...(input.lesson_ids ?? []).map((x) => x.trim()).filter(Boolean),
+      ...(input.lesson_id?.trim() ? [input.lesson_id.trim()] : []),
+    ])
+  );
+  const hierarchyCheck = await assertValidHierarchyAndLessons({
+    departmentId: input.department_id || undefined,
+    classId: input.class_id,
+    lessonIds: mergedLessonIds,
+    requireLessons: input.require_lessons,
+  });
   const versions = await questionsRepo.listVersionsByQuestion(questionId);
   const nextVersionNumber =
     versions.length > 0 ? Math.max(...versions.map((v) => v.version_number)) + 1 : 1;
@@ -439,7 +529,7 @@ export async function editQuestion(
   await questionsRepo.updateQuestion(questionId, {
     class_id: input.class_id,
     subject_id: input.subject_id,
-    lesson_id: input.lesson_id,
+    lesson_id: hierarchyCheck.uniqueLessonIds[0] ?? "",
     topic_id: input.topic_id,
     question_type: input.question_type,
     difficulty_level: input.difficulty_level,
@@ -448,6 +538,13 @@ export async function editQuestion(
     content_hash: contentHash,
     updated_by: active.user.id,
   });
+
+  await syncQuestionLessons(
+    questionId,
+    hierarchyCheck.uniqueLessonIds,
+    input.class_id,
+    active.user.id
+  );
 
   await logAudit({
     userId: active.user.id,
@@ -483,9 +580,11 @@ export async function duplicateQuestion(
   const attachments = JSON.parse(ver.attachment_ids_json || "[]") as string[];
 
   return createQuestion(actor, {
+    department_id: detail.department_id,
     class_id: detail.class_id,
     subject_id: detail.subject_id,
     lesson_id: detail.lesson_id,
+    lesson_ids: detail.lesson_ids,
     topic_id: detail.topic_id,
     question_type: detail.question_type,
     difficulty_level: detail.difficulty_level,

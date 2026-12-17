@@ -15,11 +15,17 @@ export async function GET(req: Request) {
   try {
     const actor = await getCurrentActor();
     const { searchParams } = new URL(req.url);
+    const lessonIdsParam = searchParams.get("lesson_ids");
+    const lessonIds = lessonIdsParam
+      ? lessonIdsParam.split(",").map((x) => x.trim()).filter(Boolean)
+      : undefined;
     const result = await listQuestionsForActor(actor, {
       search: searchParams.get("search") ?? undefined,
       department_id: searchParams.get("department_id") ?? undefined,
       class_id: searchParams.get("class_id") ?? undefined,
       subject_id: searchParams.get("subject_id") ?? undefined,
+      lesson_id: searchParams.get("lesson_id") ?? undefined,
+      lesson_ids: lessonIds,
       difficulty_level:
         (searchParams.get("difficulty_level") as DifficultyLevel | "") ?? "",
       question_type:
