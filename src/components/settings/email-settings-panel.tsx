@@ -249,7 +249,8 @@ export function EmailSettingsPanel({
               onChange={(e) => setProvider(e.target.value)}
               className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
             >
-              <option value="resend">Resend (Khuyến nghị)</option>
+              <option value="gmail">Gmail SMTP (Miễn phí, không cần tên miền)</option>
+              <option value="resend">Resend (Cần tên miền riêng)</option>
             </select>
 
             <Input

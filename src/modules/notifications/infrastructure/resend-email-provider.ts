@@ -3,6 +3,7 @@ import type {
   EmailSendResult,
   IEmailProvider,
 } from "../domain/types";
+import { GmailSmtpEmailProvider } from "./gmail-smtp-provider";
 
 /**
  * Resend REST API Adapter (server-side ONLY).
@@ -107,9 +108,20 @@ export class EmailProviderFactory {
       .trim()
       .toLowerCase();
     const apiKey = process.env.EMAIL_API_KEY?.trim() ?? "";
+    const gmailUser = process.env.GMAIL_USER?.trim() ?? "";
+    const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim() ?? "";
+
+    if (provider === "gmail" && gmailUser && gmailPass) {
+      return new GmailSmtpEmailProvider(gmailUser, gmailPass);
+    }
 
     if (provider === "resend" && apiKey) {
       return new ResendEmailProvider(apiKey);
+    }
+
+    // Convenience fallback: if gmail credentials exist even if env wasn't switched
+    if (gmailUser && gmailPass) {
+      return new GmailSmtpEmailProvider(gmailUser, gmailPass);
     }
 
     return new UnconfiguredEmailProvider();

@@ -9,7 +9,7 @@ import { EmailNotificationService } from "@/modules/notifications/application/em
 
 const updateEmailConfigSchema = z.object({
   enabled: z.boolean().optional(),
-  provider: z.enum(["resend"]).optional(),
+  provider: z.enum(["resend", "gmail"]).optional(),
   from: z
     .string()
     .trim()

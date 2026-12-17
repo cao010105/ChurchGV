@@ -54,12 +54,21 @@ export class EmailNotificationService {
       process.env.NEXTAUTH_URL?.trim() ||
       "https://church-gv.vercel.app";
 
+    const gmailConfigured = Boolean(
+      process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim()
+    );
+    const resendConfigured = Boolean(process.env.EMAIL_API_KEY?.trim());
+    const apiKeyConfigured =
+      provider === "gmail"
+        ? gmailConfigured
+        : resendConfigured || gmailConfigured;
+
     return {
       enabled,
       provider,
       from,
       appBaseUrl,
-      apiKeyConfigured: Boolean(process.env.EMAIL_API_KEY?.trim()),
+      apiKeyConfigured,
     };
   }
 
