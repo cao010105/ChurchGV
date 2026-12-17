@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { resolveFixedSubject } from "@/lib/constants/subjects";
 import { getTableStore } from "@/lib/db";
 import { curriculumRepo } from "@/lib/db/curriculum-repositories";
 import { computeQuestionHash, questionsRepo } from "@/lib/db/question-repositories";
@@ -30,6 +31,9 @@ export interface RawImportRow {
   class_code: string;
   class_name?: string;
   subject_code: string;
+  subject_name?: string;
+  topic_code?: string;
+  topic_name?: string;
   lesson_codes?: string;
   lesson_names?: string;
   question_type: string;
@@ -62,6 +66,9 @@ export interface ValidatedImportRow {
     class_id: string;
     class_name: string;
     subject_id: string;
+    subject_name: string;
+    topic_id: string;
+    topic_name: string;
     lesson_ids: string[];
     lesson_labels: string[];
     question_type: QuestionType;
@@ -97,10 +104,12 @@ function buildQuestionPayloadFromRow(
     department_id: string;
     class_id: string;
     subject_id: string;
+    topic_id: string;
     lesson_ids: string[];
   },
   submitImmediately: boolean,
-  requireLessons: boolean
+  requireLessons: boolean,
+  requireTopic = false
 ) {
   const qType = raw.question_type.trim().toUpperCase() as QuestionType;
   const diff = raw.difficulty_level.trim().toUpperCase() as DifficultyLevel;
@@ -159,6 +168,8 @@ function buildQuestionPayloadFromRow(
     lesson_id: resolved.lesson_ids[0] ?? "",
     lesson_ids: resolved.lesson_ids,
     require_lessons: requireLessons,
+    topic_id: resolved.topic_id,
+    require_topic: requireTopic,
     question_type: qType,
     difficulty_level: diff,
     stem_html: raw.stem_html.trim(),
@@ -257,6 +268,9 @@ export async function parseExcelOrCsvBuffer(
         class_code: classCode,
         class_name: getAny("TenLop", "class_name"),
         subject_code: getAny("MaMonHoc", "subject_code"),
+        subject_name: getAny("TenMonHoc", "subject_name"),
+        topic_code: getAny("MaChuDe", "topic_code"),
+        topic_name: getAny("TenChuDe", "topic_name"),
         lesson_codes: getAny("MaBaiHoc", "lesson_codes", "lesson_code"),
         lesson_names: getAny("TenBaiHoc", "lesson_names"),
         question_type: getAny("LoaiCauHoi", "question_type"),
@@ -325,6 +339,9 @@ export async function parseExcelOrCsvBuffer(
       class_code: classCode,
       class_name: getAny("TenLop", "class_name"),
       subject_code: subCode,
+      subject_name: getAny("TenMonHoc", "subject_name"),
+      topic_code: getAny("MaChuDe", "topic_code"),
+      topic_name: getAny("TenChuDe", "topic_name"),
       lesson_codes: getAny("MaBaiHoc", "lesson_codes", "lesson_code"),
       lesson_names: getAny("TenBaiHoc", "lesson_names"),
       question_type: getAny("LoaiCauHoi", "question_type"),
@@ -352,21 +369,23 @@ export async function parseExcelOrCsvBuffer(
 export async function validateImportRows(
   actor: ActorContext | null,
   rawRows: RawImportRow[],
-  options?: { requireLessons?: boolean }
+  options?: { requireLessons?: boolean; requireTopic?: boolean }
 ): Promise<ValidatedImportRow[]> {
   assertPermission(actor, "questions", "CREATE");
 
-  const [allClasses, subjects, lessons, existingQuestions] = await Promise.all([
+  const [allClasses, subjects, lessons, topics, existingQuestions] = await Promise.all([
     classesRepo.list(),
     subjectsRepo.list(),
     curriculumRepo.listLessons(),
+    curriculumRepo.listTopics(),
     questionsRepo.listQuestions(),
   ]);
 
   const classByCode = new Map(allClasses.map((c) => [c.code.toUpperCase(), c]));
   const classById = new Map(allClasses.map((c) => [c.id, c]));
   const subjectByCode = new Map(subjects.map((s) => [s.code.toUpperCase(), s]));
-  const defaultSubject = subjects.find((s) => s.status === "ACTIVE") ?? subjects[0];
+  const topicByCode = new Map(topics.map((t) => [t.code.toUpperCase(), t]));
+  const topicById = new Map(topics.map((t) => [t.id, t]));
 
   // Build lesson lookup by deterministic MaBaiHoc (CLASS_CODE_BAI_01) AND by lesson.id
   const lessonByCode = new Map<string, LessonRecord>();
@@ -415,15 +434,39 @@ export async function validateImportRows(
       errors.push(`Lớp "${cls.name}" không thuộc Ngành "${dept.name}".`);
     }
 
-    // 3. Validate Subject (default to first active subject if MaMonHoc omitted in V2)
+    // 3. Validate Subject (NEVER auto-assign when missing!)
     const subCodeClean = (raw.subject_code ?? "").trim().toUpperCase();
+    const fixedSub = subCodeClean ? resolveFixedSubject(subCodeClean) : null;
     const sub = subCodeClean
-      ? subjectByCode.get(subCodeClean)
-      : isV2
-        ? defaultSubject
-        : undefined;
-    if (!sub) {
-      errors.push(`Không tìm thấy Mã Môn học "${raw.subject_code}".`);
+      ? (subjectByCode.get(subCodeClean) ?? fixedSub ?? undefined)
+      : undefined;
+    if (!subCodeClean) {
+      errors.push(
+        "Thiếu Mã Môn học (MaMonHoc: GIAO_LY hoặc KINH_THANH). Không tự động gán môn học."
+      );
+    } else if (!sub) {
+      errors.push(
+        `Mã Môn học "${raw.subject_code}" không hợp lệ. Chỉ chấp nhận GIAO_LY (Giáo lý) hoặc KINH_THANH (Kinh Thánh).`
+      );
+    }
+
+    // 3b. Validate Topic (MaChuDe) strictly matching Subject
+    const topicCodeClean = (raw.topic_code ?? "").trim().toUpperCase();
+    const resolvedTopic = topicCodeClean
+      ? (topicByCode.get(topicCodeClean) ?? topicById.get(raw.topic_code!.trim()))
+      : undefined;
+    if (options?.requireTopic && !topicCodeClean) {
+      errors.push("Thiếu Mã Chủ đề (MaChuDe). Không tự động gán chủ đề.");
+    } else if (topicCodeClean) {
+      if (!resolvedTopic) {
+        errors.push(`Không tìm thấy Mã Chủ đề "${raw.topic_code}".`);
+      } else if (resolvedTopic.status !== "ACTIVE") {
+        errors.push(`Chủ đề "${resolvedTopic.name}" đã tạm ngưng hoạt động.`);
+      } else if (sub && resolvedTopic.subject_id !== sub.id) {
+        errors.push(
+          `Chủ đề "${resolvedTopic.name}" không thuộc Môn học "${sub.name}". Không thể gắn chéo giữa Giáo lý và Kinh Thánh.`
+        );
+      }
     }
 
     // 4. Validate Lessons (supports multiple codes separated by ';')
@@ -479,8 +522,10 @@ export async function validateImportRows(
           department_id: resolvedDept?.id ?? "",
           class_id: cls.id,
           subject_id: sub.id,
+          topic_id: resolvedTopic?.id ?? "",
           lesson_ids: resolvedLessons.map((l) => l.id),
         },
+        false,
         false,
         false
       );
@@ -511,6 +556,9 @@ export async function validateImportRows(
               class_id: cls.id,
               class_name: cls.name,
               subject_id: sub.id,
+              subject_name: sub.name,
+              topic_id: resolvedTopic?.id ?? "",
+              topic_name: resolvedTopic?.name ?? "",
               lesson_ids: resolvedLessons.map((l) => l.id),
               lesson_labels: resolvedLessons.map((l) => formatLessonLabel(l)),
               question_type: raw.question_type.trim().toUpperCase() as QuestionType,
@@ -536,6 +584,7 @@ export async function commitBulkImportRows(
     fileName?: string;
     idempotencyKey?: string;
     requireLessons?: boolean;
+    requireTopic?: boolean;
   }
 ) {
   const active = assertPermission(actor, "questions", "CREATE");
@@ -563,6 +612,7 @@ export async function commitBulkImportRows(
 
   const validated = await validateImportRows(active, rawRows, {
     requireLessons: options.requireLessons,
+    requireTopic: options.requireTopic,
   });
 
   const invalidRows = validated.filter((r) => !r.valid);
@@ -601,10 +651,12 @@ export async function commitBulkImportRows(
         department_id: row.resolved.department_id,
         class_id: row.resolved.class_id,
         subject_id: row.resolved.subject_id,
+        topic_id: row.resolved.topic_id,
         lesson_ids: row.resolved.lesson_ids,
       },
       options.submitToApproval,
-      Boolean(options.requireLessons)
+      Boolean(options.requireLessons),
+      Boolean(options.requireTopic)
     );
     const created = await createQuestion(active, payload, { batchImportId });
     createdIds.push(created.id);

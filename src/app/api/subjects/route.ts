@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentActor } from "@/lib/auth/session";
 import { handleApiError } from "@/lib/http";
-import {
-  createSubject,
-  listSubjectsForActor,
-} from "@/lib/services/subject-service";
+import { listSubjectsForActor } from "@/lib/services/subject-service";
 
 export async function GET() {
   try {
@@ -16,14 +13,13 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
-  try {
-    const actor = await getCurrentActor();
-    const body = await req.json();
-    const created = await createSubject(actor, body);
-    return NextResponse.json({ subject: created }, { status: 201 });
-  } catch (err) {
-    return handleApiError(err);
-  }
+export async function POST() {
+  return NextResponse.json(
+    {
+      error:
+        "Danh mục môn học được cố định bởi hệ thống (chỉ gồm Giáo lý và Kinh Thánh). Không cho phép thêm môn học mới.",
+      code: "FIXED_SYSTEM_SUBJECTS",
+    },
+    { status: 403 }
+  );
 }
-

@@ -1,3 +1,4 @@
+import { resolveFixedSubject } from "@/lib/constants/subjects";
 import { createId, nowIso, toBool, toNumber } from "@/lib/utils";
 import type {
   ActivityLogRecord,
@@ -401,7 +402,8 @@ export const subjectsRepo = {
 
   async findById(id: string): Promise<SubjectRecord | null> {
     const row = await getTableStore().findById("Subjects", id);
-    return row ? parseSubject(row) : null;
+    if (row) return parseSubject(row);
+    return resolveFixedSubject(id);
   },
 
   async create(input: {

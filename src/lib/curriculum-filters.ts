@@ -18,9 +18,22 @@ export function filterLessonsByClass(
 }
 
 /**
- * Returns topics belonging strictly to the selected class (via Lesson.class_id),
- * optionally narrowed by subject and/or specific lesson.
- * Returns [] if no class is selected.
+ * Returns ACTIVE topics strictly belonging to the selected fixed Subject (Giáo lý or Kinh Thánh).
+ * Returns [] if no subject is selected.
+ */
+export function filterTopicsBySubject(
+  topics: TopicRecord[],
+  subjectId: string
+): TopicRecord[] {
+  if (!subjectId) return [];
+  return topics.filter(
+    (t) => t.status === "ACTIVE" && t.subject_id === subjectId
+  );
+}
+
+/**
+ * Returns topics belonging to the selected subject and (if linked to a lesson) matching the selected class.
+ * Global subject topics (lesson_id === "") are included for all classes of that subject.
  */
 export function filterTopicsByClass(
   topics: TopicRecord[],
@@ -29,19 +42,22 @@ export function filterTopicsByClass(
   subjectId?: string,
   lessonId?: string
 ): TopicRecord[] {
-  if (!classId) return [];
+  if (!classId && !subjectId) return [];
 
-  const classLessonIds = new Set(
-    filterLessonsByClass(lessons, classId, subjectId).map((l) => l.id)
-  );
-
-  if (classLessonIds.size === 0) return [];
+  const classLessonIds = classId
+    ? new Set(filterLessonsByClass(lessons, classId, subjectId).map((l) => l.id))
+    : new Set<string>();
 
   return topics.filter((t) => {
-    if (!t.lesson_id || !classLessonIds.has(t.lesson_id)) return false;
+    if (t.status !== "ACTIVE") return false;
     if (subjectId && t.subject_id !== subjectId) return false;
-    if (lessonId && t.lesson_id !== lessonId) return false;
+    if (lessonId) {
+      return t.lesson_id === lessonId;
+    }
+    // If topic is linked to a specific lesson, ensure that lesson belongs to the selected class
+    if (classId && t.lesson_id) {
+      return classLessonIds.has(t.lesson_id);
+    }
     return true;
   });
 }
-

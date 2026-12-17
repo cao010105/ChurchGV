@@ -1,4 +1,4 @@
-﻿import type { ModuleCode, PermissionAction } from "@/types/domain";
+import type { ModuleCode, PermissionAction } from "@/types/domain";
 
 export interface NavItem {
   id: string;
@@ -8,6 +8,7 @@ export interface NavItem {
   module: ModuleCode;
   action: PermissionAction;
   phase: 1 | 2 | 3 | 4 | 5 | 6;
+  superAdminOnly?: boolean;
 }
 
 export const SIDEBAR_ITEMS: NavItem[] = [
@@ -154,6 +155,16 @@ export const SIDEBAR_ITEMS: NavItem[] = [
     module: "settings",
     action: "VIEW",
     phase: 1,
+  },
+  {
+    id: "admin-data-management",
+    label: "Xóa dữ liệu hàng loạt",
+    href: "/admin/data-management",
+    group: "Quản trị",
+    module: "settings",
+    action: "MANAGE",
+    phase: 6,
+    superAdminOnly: true,
   },
 ];
 

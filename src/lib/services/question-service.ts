@@ -14,9 +14,11 @@ import {
 } from "@/lib/rbac/authorization";
 import { createId, nowIso } from "@/lib/utils";
 import { createQuestionSchema } from "@/lib/validators/phase2";
+import { resolveFixedSubject } from "@/lib/constants/subjects";
 import { departmentClassService } from "@/modules/classes/application/department-class-service";
 import {
   assertValidHierarchyAndLessons,
+  assertValidTopicForSubject,
   buildQuestionLessonMap,
   formatLessonLabel,
   getQuestionLessonIds,
@@ -207,7 +209,10 @@ export async function listQuestionsForActor(
       department_id: dept?.id ?? cls?.parent_id ?? "",
       department_name: dept?.name ?? "",
       class_name: cls?.name ?? q.class_id,
-      subject_name: subjectMap.get(q.subject_id)?.name ?? q.subject_id,
+      subject_name:
+        subjectMap.get(q.subject_id)?.name ??
+        resolveFixedSubject(q.subject_id)?.name ??
+        q.subject_id,
       lesson_ids: qLessonIds,
       lesson_names: qLessonNames,
       topic_name: q.topic_id ? (topicMap.get(q.topic_id)?.name ?? q.topic_id) : "",
@@ -318,6 +323,12 @@ export async function createQuestion(
     classId: input.class_id,
     lessonIds: mergedLessonIds,
     requireLessons: input.require_lessons,
+  });
+
+  await assertValidTopicForSubject({
+    topicId: input.topic_id,
+    subjectId: input.subject_id,
+    requireTopic: input.require_topic,
   });
 
   const [cls, sub, existingAll] = await Promise.all([
@@ -476,6 +487,12 @@ export async function editQuestion(
     classId: input.class_id,
     lessonIds: mergedLessonIds,
     requireLessons: input.require_lessons,
+  });
+
+  await assertValidTopicForSubject({
+    topicId: input.topic_id,
+    subjectId: input.subject_id,
+    requireTopic: input.require_topic,
   });
   const versions = await questionsRepo.listVersionsByQuestion(questionId);
   const nextVersionNumber =

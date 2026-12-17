@@ -1,4 +1,8 @@
 import ExcelJS from "exceljs";
+import {
+  FIXED_SYSTEM_SUBJECTS,
+  resolveFixedSubject,
+} from "@/lib/constants/subjects";
 import { curriculumRepo } from "@/lib/db/curriculum-repositories";
 import { classesRepo, subjectsRepo } from "@/lib/db/repositories";
 import { buildLessonCode } from "@/modules/questions/application/question-lesson-service";
@@ -12,6 +16,8 @@ export const TEMPLATE_SHEET_NAMES = [
   "DANH_SACH_CAU_HOI",
   "DANH_MUC_NGANH",
   "DANH_MUC_LOP",
+  "DANH_MUC_MON_HOC",
+  "DANH_MUC_CHU_DE",
   "DANH_MUC_BAI_HOC",
   "DANH_MUC_LOAI_CAU_HOI",
 ] as const;
@@ -23,8 +29,10 @@ export const MAIN_SHEET_COLUMNS = [
   { header: "MaLop", key: "ma_lop", width: 18, isCode: true },
   { header: "TenLop", key: "ten_lop", width: 22, isCode: false },
   { header: "MaMonHoc", key: "ma_mon_hoc", width: 16, isCode: true },
-  { header: "MaBaiHoc", key: "ma_bai_hoc", width: 28, isCode: true },
-  { header: "TenBaiHoc", key: "ten_bai_hoc", width: 28, isCode: false },
+  { header: "TenMonHoc", key: "ten_mon_hoc", width: 18, isCode: false },
+  { header: "MaChuDe", key: "ma_chu_de", width: 20, isCode: true },
+  { header: "TenChuDe", key: "ten_chu_de", width: 26, isCode: false },
+  { header: "MaBaiHoc", key: "ma_bai_hoc", width: 26, isCode: true },
   { header: "LoaiCauHoi", key: "loai_cau_hoi", width: 20, isCode: true },
   { header: "MucDo", key: "muc_do", width: 16, isCode: true },
   { header: "NoiDungCauHoi", key: "noi_dung_cau_hoi", width: 46, isCode: false },
@@ -68,10 +76,11 @@ function styleHeaderRow(sheet: ExcelJS.Worksheet, colCount: number) {
 
 export class ExcelTemplateService {
   async generateDynamicTemplateBuffer(): Promise<Buffer> {
-    const [allClasses, allSubjects, allLessons] = await Promise.all([
+    const [allClasses, allSubjects, allLessons, allTopics] = await Promise.all([
       classesRepo.list(),
       subjectsRepo.list(),
       curriculumRepo.listLessons(),
+      curriculumRepo.listTopics(),
     ]);
 
     const activeDepartments = allClasses
@@ -177,21 +186,26 @@ export class ExcelTemplateService {
       ? activeSubjects.find((s) => s.id === sampleLesson.subject_id) ?? activeSubjects[0]
       : activeSubjects[0];
 
+    const sampleTopic = allTopics.find(
+      (t) => t.status === "ACTIVE" && t.subject_id === (sampleSubject?.id ?? "sub_giao_ly")
+    ) ?? allTopics.find((t) => t.status === "ACTIVE");
+
     if (sampleClass && sampleDept) {
       const sampleLessonCode = sampleLesson
         ? buildLessonCode(sampleClass.code, sampleLesson.lesson_number, sampleLesson.id)
         : "";
+      const effectiveSubject = sampleSubject ?? FIXED_SYSTEM_SUBJECTS[0];
       mainSheet.addRow({
         stt: 1,
         ma_nganh: sampleDept.code,
         ten_nganh: sampleDept.name,
         ma_lop: sampleClass.code,
         ten_lop: sampleClass.name,
-        ma_mon_hoc: sampleSubject?.code ?? "GL_CAN_BAN",
+        ma_mon_hoc: effectiveSubject.code,
+        ten_mon_hoc: effectiveSubject.name,
+        ma_chu_de: sampleTopic?.code ?? "",
+        ten_chu_de: sampleTopic?.name ?? "",
         ma_bai_hoc: sampleLessonCode,
-        ten_bai_hoc: sampleLesson
-          ? `Bài ${sampleLesson.lesson_number}: ${sampleLesson.title}`
-          : "Bài 1 (Ví dụ)",
         loai_cau_hoi: "SINGLE_CHOICE",
         muc_do: "REMEMBER",
         noi_dung_cau_hoi: "Có bao nhiêu Bí tích trong Giáo hội Công giáo?",
@@ -253,7 +267,50 @@ export class ExcelTemplateService {
     }
 
     // -------------------------------------------------------------------------
-    // SHEET 5: DANH_MUC_BAI_HOC
+    // SHEET 5: DANH_MUC_MON_HOC (Exactly 2 fixed system subjects)
+    // -------------------------------------------------------------------------
+    const subjectSheet = workbook.addWorksheet("DANH_MUC_MON_HOC");
+    subjectSheet.columns = [
+      { header: "MaMonHoc", key: "code", width: 20 },
+      { header: "TenMonHoc", key: "name", width: 28 },
+    ];
+    styleHeaderRow(subjectSheet, 2);
+    subjectSheet.getColumn(1).numFmt = "@";
+    for (const fixedSub of FIXED_SYSTEM_SUBJECTS) {
+      subjectSheet.addRow({
+        code: fixedSub.code,
+        name: fixedSub.name,
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // SHEET 6: DANH_MUC_CHU_DE (Topics mapped to Subject)
+    // -------------------------------------------------------------------------
+    const topicSheet = workbook.addWorksheet("DANH_MUC_CHU_DE");
+    topicSheet.columns = [
+      { header: "MaChuDe", key: "code", width: 22 },
+      { header: "TenChuDe", key: "name", width: 34 },
+      { header: "MaMonHoc", key: "subject_code", width: 18 },
+      { header: "TenMonHoc", key: "subject_name", width: 22 },
+      { header: "TrangThai", key: "status", width: 16 },
+    ];
+    styleHeaderRow(topicSheet, 5);
+    topicSheet.getColumn(1).numFmt = "@";
+    topicSheet.getColumn(3).numFmt = "@";
+    const subjectById = new Map(allSubjects.map((s) => [s.id, s]));
+    for (const t of allTopics.filter((x) => x.status === "ACTIVE")) {
+      const sub = subjectById.get(t.subject_id) ?? resolveFixedSubject(t.subject_id);
+      topicSheet.addRow({
+        code: t.code,
+        name: t.name,
+        subject_code: sub?.code ?? "",
+        subject_name: sub?.name ?? "",
+        status: "Đang hoạt động",
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // SHEET 7: DANH_MUC_BAI_HOC
     // -------------------------------------------------------------------------
     const lessonSheet = workbook.addWorksheet("DANH_MUC_BAI_HOC");
     lessonSheet.columns = [

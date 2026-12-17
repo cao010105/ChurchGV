@@ -24,8 +24,10 @@ export default async function DashboardLayout({
     redirect("/login?error=AccountDisabled");
   }
 
-  const visibleItems = SIDEBAR_ITEMS.filter((item) =>
-    hasPermission(actor, item.module, item.action)
+  const visibleItems = SIDEBAR_ITEMS.filter(
+    (item) =>
+      hasPermission(actor, item.module, item.action) &&
+      (!item.superAdminOnly || actor.roles.includes("SUPER_ADMIN"))
   );
 
   const appNameSetting = await settingsRepo.getByKey("app_display_name");

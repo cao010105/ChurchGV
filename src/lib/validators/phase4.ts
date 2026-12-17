@@ -11,6 +11,8 @@ export const generateExamSchema = z
     blueprint_id: z.string().optional().default(""),
     selected_lesson_ids: z.array(z.string()).optional().default([]),
     require_lessons: z.boolean().optional().default(false),
+    selected_topic_ids: z.array(z.string()).optional().default([]),
+    require_topics: z.boolean().optional().default(false),
     question_count: z.coerce.number().int().min(1).max(200).optional(),
     exam_type: z.enum(["QUIZ_15", "MIDTERM", "FINAL", "CUSTOM"]).default("MIDTERM"),
     exam_date: z.string().optional().default(""),
@@ -30,6 +32,14 @@ export const generateExamSchema = z
         code: z.ZodIssueCode.custom,
         path: ["selected_lesson_ids"],
         message: "Vui lòng chọn ít nhất một Bài học để tạo đề thi.",
+      });
+    }
+    const cleanTopics = data.selected_topic_ids.map((x) => x.trim()).filter(Boolean);
+    if (data.require_topics && cleanTopics.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["selected_topic_ids"],
+        message: "Vui lòng chọn ít nhất một Chủ đề thuộc Môn học đã chọn để tạo đề thi.",
       });
     }
   });

@@ -1,37 +1,63 @@
 import { logAudit } from "@/lib/audit/logger";
+import {
+  FIXED_SYSTEM_SUBJECTS,
+  getFixedSystemSubjects,
+} from "@/lib/constants/subjects";
+import { getTableStore } from "@/lib/db";
 import { subjectsRepo } from "@/lib/db/repositories";
 import {
   assertPermission,
   AuthorizationError,
-  canAccessScope,
 } from "@/lib/rbac/authorization";
-import { safeJsonParse } from "@/lib/utils";
 import {
   createSubjectSchema,
   updateSubjectSchema,
 } from "@/lib/validators/phase1";
 import type { ActorContext, SubjectRecord } from "@/types/domain";
 
+/**
+ * Ensures the 2 fixed system subjects (GIAO_LY, KINH_THANH) exist in the underlying
+ * Subjects sheet/store so foreign-key lookups (findById, reports, approvals) always succeed.
+ */
+export async function ensureFixedSystemSubjectsInStore(): Promise<SubjectRecord[]> {
+  const store = getTableStore();
+  const existing = await subjectsRepo.list();
+  const byCode = new Map(existing.map((s) => [s.code.toUpperCase(), s]));
+  const result: SubjectRecord[] = [];
+
+  for (const fixed of FIXED_SYSTEM_SUBJECTS) {
+    const found = byCode.get(fixed.code);
+    if (found) {
+      result.push({
+        ...found,
+        code: fixed.code,
+        name: fixed.name,
+        content_group: fixed.content_group,
+        status: "ACTIVE",
+      });
+    } else {
+      await store.insert("Subjects", {
+        ...fixed,
+      });
+      result.push({ ...fixed });
+    }
+  }
+  return result;
+}
+
+/**
+ * Always returns the exact 2 fixed system subjects (Giáo lý & Kinh Thánh),
+ * shared across all Departments and Classes.
+ */
 export async function listSubjectsForActor(
   actor: ActorContext | null
 ): Promise<SubjectRecord[]> {
-  const active = assertPermission(actor, "subjects", "VIEW");
-  const all = await subjectsRepo.list();
-
-  if (
-    active.roles.includes("SUPER_ADMIN") ||
-    active.scopes.some((s) => s.scope_type === "ALL")
-  ) {
-    return all;
+  assertPermission(actor, "subjects", "VIEW");
+  try {
+    return await ensureFixedSystemSubjectsInStore();
+  } catch {
+    return getFixedSystemSubjects();
   }
-
-  return all.filter((sub) => {
-    const classIds = safeJsonParse<string[]>(sub.class_ids_json, []);
-    if (canAccessScope(active, { subjectId: sub.id, contentGroup: sub.content_group })) {
-      return true;
-    }
-    return classIds.some((cid) => canAccessScope(active, { classId: cid }));
-  });
 }
 
 export async function createSubject(

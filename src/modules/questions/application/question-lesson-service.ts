@@ -401,3 +401,137 @@ export async function auditLegacyQuestionsMigration(): Promise<LegacyQuestionsAu
   };
 }
 
+/**
+ * Validates that topicId (when provided or required) exists, is ACTIVE,
+ * and belongs strictly to the selected subjectId (Giáo lý vs Kinh Thánh).
+ * Prevents cross-subject mismatches (e.g. Giáo lý question with Kinh Thánh topic).
+ */
+export async function assertValidTopicForSubject(params: {
+  topicId?: string;
+  subjectId: string;
+  requireTopic?: boolean;
+}) {
+  const cleanTopicId = (params.topicId ?? "").trim();
+  if (!cleanTopicId) {
+    if (params.requireTopic) {
+      throw new QuestionLessonValidationError(
+        "Vui lòng chọn Chủ đề thuộc Môn học đã chọn.",
+        400,
+        "TOPIC_REQUIRED"
+      );
+    }
+    return null;
+  }
+
+  const topics = await curriculumRepo.listTopics();
+  const topic = topics.find((t) => t.id === cleanTopicId);
+  if (!topic) {
+    throw new QuestionLessonValidationError(
+      "Chủ đề đã chọn không tồn tại trong hệ thống.",
+      400,
+      "TOPIC_NOT_FOUND"
+    );
+  }
+  if (topic.status !== "ACTIVE") {
+    throw new QuestionLessonValidationError(
+      `Chủ đề "${topic.name}" đã tạm ngưng hoạt động.`,
+      400,
+      "TOPIC_INACTIVE"
+    );
+  }
+  if (topic.subject_id !== params.subjectId) {
+    throw new QuestionLessonValidationError(
+      `Chủ đề "${topic.name}" không thuộc Môn học đã chọn. Không thể gắn chéo chủ đề giữa Giáo lý và Kinh Thánh.`,
+      400,
+      "TOPIC_SUBJECT_MISMATCH"
+    );
+  }
+  return topic;
+}
+
+export interface LegacySubjectTopicAuditSummary {
+  totalQuestions: number;
+  validFixedSubjectCount: number;
+  legacySubjectNeedsReviewCount: number;
+  missingOrMismatchedTopicCount: number;
+  legacySubjectsFound: Array<{ id: string; code: string; name: string }>;
+  items: Array<{
+    question_id: string;
+    question_code: string;
+    subject_id: string;
+    topic_id: string;
+    status: "OK" | "NEEDS_DATA_REVIEW";
+    reason: string;
+  }>;
+}
+
+/**
+ * Non-destructive migration audit for Subjects & Topics on legacy data.
+ * NEVER modifies or deletes existing rows; classifies unclear legacy data for manual review.
+ */
+export async function auditLegacySubjectsAndTopicsMigration(): Promise<LegacySubjectTopicAuditSummary> {
+  const [questions, topics, subjectsRows] = await Promise.all([
+    questionsRepo.listQuestions(),
+    curriculumRepo.listTopics(),
+    getTableStore().getAll("Subjects"),
+  ]);
+
+  const fixedIds = new Set(["sub_giao_ly", "sub_kinh_thanh"]);
+  const topicMap = new Map(topics.map((t) => [t.id, t]));
+  const legacySubjectsFound = subjectsRows
+    .filter(
+      (s) =>
+        !fixedIds.has(s.id ?? "") &&
+        (s.code ?? "").toUpperCase() !== "GIAO_LY" &&
+        (s.code ?? "").toUpperCase() !== "KINH_THANH"
+    )
+    .map((s) => ({
+      id: s.id ?? "",
+      code: s.code ?? "",
+      name: s.name ?? "",
+    }));
+
+  let validFixedSubjectCount = 0;
+  let legacySubjectNeedsReviewCount = 0;
+  let missingOrMismatchedTopicCount = 0;
+  const items: LegacySubjectTopicAuditSummary["items"] = [];
+
+  for (const q of questions) {
+    const isFixedSub = fixedIds.has(q.subject_id);
+    const topic = q.topic_id ? topicMap.get(q.topic_id) : undefined;
+    const topicOk = Boolean(topic && topic.subject_id === q.subject_id);
+
+    if (isFixedSub) {
+      validFixedSubjectCount++;
+    } else {
+      legacySubjectNeedsReviewCount++;
+    }
+    if (!topicOk) {
+      missingOrMismatchedTopicCount++;
+    }
+
+    const ok = isFixedSub && topicOk;
+    items.push({
+      question_id: q.id,
+      question_code: q.code,
+      subject_id: q.subject_id,
+      topic_id: q.topic_id,
+      status: ok ? "OK" : "NEEDS_DATA_REVIEW",
+      reason: ok
+        ? "Hợp lệ"
+        : !isFixedSub
+          ? "Câu hỏi cũ đang thuộc môn học ngoài danh mục cố định (Giáo lý / Kinh Thánh), cần rà soát."
+          : "Câu hỏi chưa có Chủ đề hợp lệ khớp với Môn học đã chọn, cần rà soát.",
+    });
+  }
+
+  return {
+    totalQuestions: questions.length,
+    validFixedSubjectCount,
+    legacySubjectNeedsReviewCount,
+    missingOrMismatchedTopicCount,
+    legacySubjectsFound,
+    items,
+  };
+}
+

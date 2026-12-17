@@ -20,7 +20,11 @@ import {
   QUESTION_TYPE_LABELS,
 } from "@/lib/question-labels";
 import { formatContentGroupLabel } from "@/lib/ui/labels";
-import { filterLessonsByClass } from "@/lib/curriculum-filters";
+import {
+  filterLessonsByClass,
+  filterTopicsBySubject,
+} from "@/lib/curriculum-filters";
+import { getFixedSystemSubjects } from "@/lib/constants/subjects";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -86,6 +90,12 @@ export function QuestionBankManager({
   const [classId, setClassId] = useState("");
   const [lessonId, setLessonId] = useState("");
   const [subjectId, setSubjectId] = useState("");
+  const [topicId, setTopicId] = useState("");
+  const availableSubjects =
+    subjects.length > 0 ? subjects : getFixedSystemSubjects();
+  const availableTopics = subjectId
+    ? filterTopicsBySubject(topics, subjectId)
+    : topics.filter((t) => t.status === "ACTIVE");
   const [difficulty, setDifficulty] = useState<DifficultyLevel | "">("");
   const [questionType, setQuestionType] = useState<QuestionType | "">("");
   const [status, setStatus] = useState<QuestionStatus | "">("");
@@ -105,6 +115,7 @@ export function QuestionBankManager({
     class_id?: string;
     lesson_id?: string;
     subject_id?: string;
+    topic_id?: string;
     difficulty_level?: string;
     question_type?: string;
     status?: string;
@@ -127,7 +138,12 @@ export function QuestionBankManager({
         override && "class_id" in override ? (override.class_id ?? "") : classId;
       const qLesson =
         override && "lesson_id" in override ? (override.lesson_id ?? "") : lessonId;
-      const qSubject = override?.subject_id ?? subjectId;
+      const qSubject =
+        override && "subject_id" in override
+          ? (override.subject_id ?? "")
+          : subjectId;
+      const qTopic =
+        override && "topic_id" in override ? (override.topic_id ?? "") : topicId;
       const qDiff = override?.difficulty_level ?? difficulty;
       const qType = override?.question_type ?? questionType;
       const qStatus = override?.status ?? status;
@@ -137,6 +153,7 @@ export function QuestionBankManager({
       if (qClass) params.set("class_id", qClass);
       if (qLesson) params.set("lesson_id", qLesson);
       if (qSubject) params.set("subject_id", qSubject);
+      if (qTopic) params.set("topic_id", qTopic);
       if (qDiff) params.set("difficulty_level", qDiff);
       if (qType) params.set("question_type", qType);
       if (qStatus) params.set("status", qStatus);
@@ -305,15 +322,35 @@ export function QuestionBankManager({
             <select
               value={subjectId}
               onChange={(e) => {
-                setSubjectId(e.target.value);
-                fetchQuestions({ subject_id: e.target.value });
+                const nextSub = e.target.value;
+                setSubjectId(nextSub);
+                setTopicId("");
+                fetchQuestions({ subject_id: nextSub, topic_id: "" });
               }}
               className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
             >
               <option value="">Tất cả Môn học</option>
-              {subjects.map((s) => (
+              {availableSubjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={topicId}
+              onChange={(e) => {
+                setTopicId(e.target.value);
+                fetchQuestions({ topic_id: e.target.value });
+              }}
+              className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+            >
+              <option value="">
+                {subjectId ? "Tất cả Chủ đề của môn" : "Tất cả Chủ đề"}
+              </option>
+              {availableTopics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
                 </option>
               ))}
             </select>

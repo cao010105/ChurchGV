@@ -37,6 +37,7 @@ export const createQuestionSchema = z
     lesson_ids: z.array(z.string()).optional().default([]),
     require_lessons: z.boolean().optional().default(false),
     topic_id: z.string().optional().default(""),
+    require_topic: z.boolean().optional().default(false),
     question_type: questionTypeSchema,
     difficulty_level: difficultyLevelSchema,
     stem_html: z.string().min(5, "Nội dung câu hỏi tối thiểu 5 ký tự"),
@@ -64,6 +65,13 @@ export const createQuestionSchema = z
         code: z.ZodIssueCode.custom,
         path: ["lesson_ids"],
         message: "Vui lòng chọn ít nhất 1 Bài học thuộc lớp đã chọn.",
+      });
+    }
+    if (data.require_topic && !data.topic_id.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["topic_id"],
+        message: "Vui lòng chọn Chủ đề thuộc Môn học đã chọn.",
       });
     }
 

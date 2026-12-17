@@ -11,7 +11,11 @@ import type {
 } from "@/types/domain";
 import type { QuestionListItem } from "@/lib/services/question-service";
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
-import { filterLessonsByClass, filterTopicsByClass } from "@/lib/curriculum-filters";
+import { getFixedSystemSubjects } from "@/lib/constants/subjects";
+import {
+  filterLessonsByClass,
+  filterTopicsBySubject,
+} from "@/lib/curriculum-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -96,8 +100,10 @@ export function QuestionFormModal({
   const [classId, setClassId] = useState(
     initialClassRecord?.node_type === "CLASS" ? initialClassRecord.id : ""
   );
+  const availableSubjects =
+    subjects.length > 0 ? subjects : getFixedSystemSubjects();
   const [subjectId, setSubjectId] = useState(
-    editingQuestion?.subject_id ?? subjects[0]?.id ?? ""
+    editingQuestion?.subject_id ?? availableSubjects[0]?.id ?? "sub_giao_ly"
   );
   const [lessonIds, setLessonIds] = useState<string[]>(() => {
     if (editingQuestion?.lesson_ids && editingQuestion.lesson_ids.length > 0) {
@@ -182,6 +188,8 @@ export function QuestionFormModal({
     ]);
   }
 
+  const availableTopics = filterTopicsBySubject(topics, subjectId);
+
   async function submitForm(submitImmediately: boolean) {
     setError(null);
     if (!departmentId || !classId) {
@@ -189,8 +197,13 @@ export function QuestionFormModal({
       setError(msg);
       return;
     }
-    if (lessonIds.length === 0) {
-      const msg = "Vui lòng chọn ít nhất một Bài học thuộc lớp đã chọn.";
+    if (!subjectId) {
+      const msg = "Vui lòng chọn Môn học (Giáo lý hoặc Kinh Thánh).";
+      setError(msg);
+      return;
+    }
+    if (!topicId) {
+      const msg = "Vui lòng chọn Chủ đề thuộc Môn học đã chọn trước khi lưu câu hỏi.";
       setError(msg);
       return;
     }
@@ -202,8 +215,9 @@ export function QuestionFormModal({
         subject_id: subjectId,
         lesson_id: lessonIds[0] ?? "",
         lesson_ids: lessonIds,
-        require_lessons: true,
+        require_lessons: false,
         topic_id: topicId,
+        require_topic: true,
         question_type: questionType,
         difficulty_level: difficulty,
         stem_html: stemHtml,
@@ -390,7 +404,7 @@ export function QuestionFormModal({
             <>
               <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
                 <div className="text-xs font-semibold uppercase tracking-wide text-blue-800">
-                  1. Phân loại Ngành – Lớp – Bài học
+                  1. Phân loại Ngành → Lớp → Môn học → Chủ đề
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
@@ -401,12 +415,10 @@ export function QuestionFormModal({
                       setDepartmentId(nextDept);
                       setClassId("");
                       setLessonIds([]);
-                      setTopicId("");
                     }}
                     onClassChange={(nextClass) => {
                       setClassId(nextClass);
                       setLessonIds([]);
-                      setTopicId("");
                     }}
                     allClasses={classes}
                     required
@@ -420,64 +432,57 @@ export function QuestionFormModal({
                   <select
                     value={subjectId}
                     onChange={(e) => {
-                      setSubjectId(e.target.value);
+                      const nextSub = e.target.value;
+                      setSubjectId(nextSub);
                       setLessonIds([]);
-                      setTopicId("");
+                      if (
+                        topicId &&
+                        !filterTopicsBySubject(topics, nextSub).some(
+                          (t) => t.id === topicId
+                        )
+                      ) {
+                        setTopicId("");
+                      }
                     }}
                     className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
                   >
-                    {subjects.length === 0 ? (
-                      <option value="">-- Chưa có môn học --</option>
-                    ) : (
-                      subjects.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))
-                    )}
+                    {availableSubjects.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Chủ đề (dùng cho Ma trận đề thi)
-                    <FieldTooltip text="Chọn chủ đề thuộc lớp đã chọn để hệ thống đối chiếu đúng khi tạo ma trận đề thi." />
-                  </label>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Chủ đề <span className="text-rose-600">*</span>
+                      <FieldTooltip text="Chỉ hiển thị các chủ đề thuộc Môn học đã chọn (Giáo lý hoặc Kinh Thánh)." />
+                    </label>
+                    <a
+                      href="/curriculum"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] font-medium text-blue-700 hover:underline"
+                    >
+                      + Thêm chủ đề
+                    </a>
+                  </div>
                   <select
                     value={topicId}
                     onChange={(e) => setTopicId(e.target.value)}
-                    disabled={
-                      !classId ||
-                      filterTopicsByClass(
-                        topics,
-                        lessons,
-                        classId,
-                        subjectId,
-                        lessonIds[0] || undefined
-                      ).length === 0
-                    }
+                    disabled={!subjectId || availableTopics.length === 0}
                     className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                   >
                     <option value="">
-                      {!classId
-                        ? "-- Vui lòng chọn lớp trước --"
-                        : filterTopicsByClass(
-                              topics,
-                              lessons,
-                              classId,
-                              subjectId,
-                              lessonIds[0] || undefined
-                            ).length === 0
-                          ? "-- Lớp này chưa có chủ đề --"
-                          : "-- Chọn Chủ đề --"}
+                      {!subjectId
+                        ? "-- Vui lòng chọn Môn học trước --"
+                        : availableTopics.length === 0
+                          ? "-- Môn học này chưa có Chủ đề (vào Chương trình để thêm) --"
+                          : "-- Chọn Chủ đề * --"}
                     </option>
-                    {filterTopicsByClass(
-                      topics,
-                      lessons,
-                      classId,
-                      subjectId,
-                      lessonIds[0] || undefined
-                    ).map((t) => (
+                    {availableTopics.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name}
                       </option>
@@ -490,23 +495,9 @@ export function QuestionFormModal({
                     classId={classId}
                     lessons={filterLessonsByClass(lessons, classId, subjectId)}
                     selectedLessonIds={lessonIds}
-                    onChange={(nextIds) => {
-                      setLessonIds(nextIds);
-                      if (
-                        topicId &&
-                        !filterTopicsByClass(
-                          topics,
-                          lessons,
-                          classId,
-                          subjectId,
-                          nextIds[0] || undefined
-                        ).some((t) => t.id === topicId)
-                      ) {
-                        setTopicId("");
-                      }
-                    }}
-                    label="Bài học áp dụng (có thể chọn 1 hoặc nhiều bài học thuộc lớp)"
-                    required
+                    onChange={(nextIds) => setLessonIds(nextIds)}
+                    label="Bài học liên quan (tùy chọn bổ sung)"
+                    required={false}
                   />
                 </div>
 
@@ -787,10 +778,14 @@ export function QuestionFormModal({
                     {classes.find((c) => c.id === classId)?.name ?? "Chưa chọn"}
                   </span>
                   <span>
-                    <strong>Bài học:</strong>{" "}
-                    {lessonIds.length > 0
-                      ? `${lessonIds.length} bài đã chọn`
-                      : "Chưa chọn (bắt buộc)"}
+                    <strong>Môn học:</strong>{" "}
+                    {availableSubjects.find((s) => s.id === subjectId)?.name ??
+                      "Chưa chọn"}
+                  </span>
+                  <span>
+                    <strong>Chủ đề:</strong>{" "}
+                    {availableTopics.find((t) => t.id === topicId)?.name ??
+                      "Chưa chọn (bắt buộc)"}
                   </span>
                   <span>
                     <strong>Loại:</strong> {QUESTION_TYPE_LABELS[questionType]}

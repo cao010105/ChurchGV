@@ -24,6 +24,7 @@ export async function GET(req: Request) {
       department_id: searchParams.get("department_id") ?? undefined,
       class_id: searchParams.get("class_id") ?? undefined,
       subject_id: searchParams.get("subject_id") ?? undefined,
+      topic_id: searchParams.get("topic_id") ?? undefined,
       lesson_id: searchParams.get("lesson_id") ?? undefined,
       lesson_ids: lessonIds,
       difficulty_level:

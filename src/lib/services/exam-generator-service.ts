@@ -136,10 +136,53 @@ export class ExamGeneratorService {
       });
     }
 
+    // STRICT Topic-Scoped Filtering (Ngành -> Lớp -> Môn học -> Chủ đề)
+    const cleanSelectedTopicIds = Array.from(
+      new Set(input.selected_topic_ids.map((x) => x.trim()).filter(Boolean))
+    );
+    const topicById = new Map(topics.map((t) => [t.id, t]));
+    const selectedTopics = [];
+    if (cleanSelectedTopicIds.length > 0 || input.require_topics) {
+      if (cleanSelectedTopicIds.length === 0) {
+        throw new BusinessRuleError(
+          "Vui lòng chọn ít nhất một Chủ đề thuộc Môn học đã chọn để tạo đề thi.",
+          "TOPIC_REQUIRED"
+        );
+      }
+      for (const tid of cleanSelectedTopicIds) {
+        const topic = topicById.get(tid);
+        if (!topic) {
+          throw new BusinessRuleError(
+            "Một chủ đề được chọn không tồn tại trong hệ thống.",
+            "TOPIC_NOT_FOUND"
+          );
+        }
+        if (topic.status !== "ACTIVE") {
+          throw new BusinessRuleError(
+            `Chủ đề "${topic.name}" đã tạm ngưng hoạt động.`,
+            "TOPIC_INACTIVE"
+          );
+        }
+        if (topic.subject_id !== input.subject_id) {
+          throw new BusinessRuleError(
+            `Chủ đề "${topic.name}" không thuộc Môn học "${sub.name}".`,
+            "TOPIC_SUBJECT_MISMATCH"
+          );
+        }
+        selectedTopics.push(topic);
+      }
+      const selectedTopicSet = new Set(selectedTopics.map((t) => t.id));
+      officialPool = officialPool.filter(
+        (q) => Boolean(q.topic_id) && selectedTopicSet.has(q.topic_id)
+      );
+    }
+
     let blueprintItems: ExamBlueprintItemRecord[] = [];
     let blueprintSnapshot: Record<string, unknown> = {
       selected_lesson_ids: selectedLessons.map((l) => l.id),
       selected_lesson_labels: selectedLessons.map((l) => formatLessonLabel(l)),
+      selected_topic_ids: selectedTopics.map((t) => t.id),
+      selected_topic_names: selectedTopics.map((t) => t.name),
     };
 
     const isDirectLessonRandom =
@@ -147,10 +190,20 @@ export class ExamGeneratorService {
       !input.blueprint_id &&
       selectedLessons.length > 0;
 
-    if (input.selection_mode !== "MANUAL" && !isDirectLessonRandom) {
+    const isDirectTopicRandom =
+      input.selection_mode === "AUTO" &&
+      !input.blueprint_id &&
+      !isDirectLessonRandom &&
+      selectedTopics.length > 0;
+
+    if (
+      input.selection_mode !== "MANUAL" &&
+      !isDirectLessonRandom &&
+      !isDirectTopicRandom
+    ) {
       if (!input.blueprint_id) {
         throw new BusinessRuleError(
-          "Chế độ Tự động / Kết hợp bắt buộc chọn Ma trận đề thi hoặc chọn Bài học với số lượng câu hỏi.",
+          "Chế độ Tự động / Kết hợp bắt buộc chọn Ma trận đề thi hoặc chọn Chủ đề / Bài học với số lượng câu hỏi.",
           "BLUEPRINT_REQUIRED"
         );
       }
@@ -164,24 +217,62 @@ export class ExamGeneratorService {
       };
     }
 
-    // Delegate selection algorithm to Lesson-Scoped Random or Strategy Pattern
-    const selectedSlots = isDirectLessonRandom
-      ? questionSelectionService.selectRandomFromSelectedLessons({
-          lessonScopedPool: officialPool,
-          selectedLessons,
-          questionLessonMap,
-          questionCount: input.question_count ?? 10,
-          totalPoints: input.total_points,
-          avoidRecentReuse: input.avoid_recent_reuse,
-        })
-      : QuestionSelectionStrategyFactory.create(input.selection_mode).select({
-          officialPool,
-          blueprintItems,
-          selectedQuestionIds: input.selected_question_ids,
-          totalPoints: input.total_points,
-          avoidRecentReuse: input.avoid_recent_reuse,
-          topicNames: new Map(topics.map((t) => [t.id, t.name])),
-        });
+    // Delegate selection algorithm to Lesson-Scoped, Topic-Scoped, or Strategy Pattern
+    let selectedSlots;
+    if (isDirectLessonRandom) {
+      selectedSlots = questionSelectionService.selectRandomFromSelectedLessons({
+        lessonScopedPool: officialPool,
+        selectedLessons,
+        questionLessonMap,
+        questionCount: input.question_count ?? 10,
+        totalPoints: input.total_points,
+        avoidRecentReuse: input.avoid_recent_reuse,
+      });
+    } else if (isDirectTopicRandom) {
+      const need = input.question_count ?? 10;
+      if (officialPool.length < need) {
+        const shortage = need - officialPool.length;
+        const breakdown = selectedTopics
+          .map((t) => {
+            const c = officialPool.filter((q) => q.topic_id === t.id).length;
+            return `- ${t.name}: ${c} câu đã duyệt`;
+          })
+          .join("\n");
+        throw new BusinessRuleError(
+          `Không đủ câu hỏi đã phê duyệt trong các chủ đề đã chọn (cần ${need} câu, hiện có ${officialPool.length} câu, thiếu ${shortage} câu).\n${breakdown}\nHệ thống tuyệt đối không tự động lấy câu hỏi ngoài phạm vi chủ đề đã chọn.`,
+          "INSUFFICIENT_TOPIC_QUESTIONS"
+        );
+      }
+      const ordered = ExamSnapshotFactory.shuffle(officialPool).slice(0, need);
+      const basePts = Number((input.total_points / ordered.length).toFixed(2));
+      let rem = Number(input.total_points.toFixed(2));
+      selectedSlots = ordered.map((q, idx) => {
+        const pts =
+          idx === ordered.length - 1
+            ? Number(Math.max(0.25, rem).toFixed(2))
+            : basePts;
+        rem = Number((rem - pts).toFixed(2));
+        return {
+          question: q,
+          points: pts,
+          sectionTitle:
+            q.question_type === "SHORT_ESSAY" || q.question_type === "LONG_ESSAY"
+              ? "Phần Tự luận"
+              : "Phần Trắc nghiệm",
+        };
+      });
+    } else {
+      selectedSlots = QuestionSelectionStrategyFactory.create(
+        input.selection_mode
+      ).select({
+        officialPool,
+        blueprintItems,
+        selectedQuestionIds: input.selected_question_ids,
+        totalPoints: input.total_points,
+        avoidRecentReuse: input.avoid_recent_reuse,
+        topicNames: new Map(topics.map((t) => [t.id, t.name])),
+      });
+    }
 
     const sumPoints = Number(
       selectedSlots.reduce((sum, s) => sum + s.points, 0).toFixed(2)

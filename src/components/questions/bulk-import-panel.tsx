@@ -373,7 +373,8 @@ export function BulkImportPanel({ onClose, onImported }: BulkImportPanelProps) {
                       <th className="p-2.5">Dòng</th>
                       <th className="p-2.5">Mã Ngành</th>
                       <th className="p-2.5">Mã Lớp</th>
-                      <th className="p-2.5">Mã Bài học (cách ;)</th>
+                      <th className="p-2.5">Mã Môn</th>
+                      <th className="p-2.5">Mã Chủ đề</th>
                       <th className="p-2.5">Loại</th>
                       <th className="p-2.5">Nội dung câu hỏi</th>
                       <th className="p-2.5">Đáp án</th>
@@ -415,16 +416,26 @@ export function BulkImportPanel({ onClose, onImported }: BulkImportPanelProps) {
                         </td>
                         <td className="p-2">
                           <Input
-                            className="h-8 w-40 text-xs"
-                            value={r.raw.lesson_codes ?? ""}
-                            placeholder="VD: CHIEN_CON_1_BAI_01"
+                            className="h-8 w-28 text-xs"
+                            value={r.raw.subject_code}
+                            placeholder="GIAO_LY / KINH_THANH"
                             onChange={(e) =>
-                              updateCell(idx, "lesson_codes", e.target.value)
+                              updateCell(idx, "subject_code", e.target.value)
                             }
                           />
-                          {r.resolved && r.resolved.lesson_labels.length > 0 && (
+                        </td>
+                        <td className="p-2">
+                          <Input
+                            className="h-8 w-32 text-xs"
+                            value={r.raw.topic_code ?? ""}
+                            placeholder="Mã chủ đề"
+                            onChange={(e) =>
+                              updateCell(idx, "topic_code", e.target.value)
+                            }
+                          />
+                          {r.resolved?.topic_name && (
                             <div className="mt-1 text-[10px] text-emerald-700">
-                              {r.resolved.lesson_labels.join(" • ")}
+                              {r.resolved.topic_name}
                             </div>
                           )}
                         </td>

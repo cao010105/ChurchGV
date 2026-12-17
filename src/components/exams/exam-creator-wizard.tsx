@@ -8,11 +8,13 @@ import type {
   ExamType,
   LessonRecord,
   SubjectRecord,
+  TopicRecord,
 } from "@/types/domain";
 import type { BlueprintWithDetails } from "@/lib/services/blueprint-service";
 import type { QuestionListItem } from "@/lib/services/question-service";
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
-import { filterLessonsByClass } from "@/lib/curriculum-filters";
+import { getFixedSystemSubjects } from "@/lib/constants/subjects";
+import { filterTopicsBySubject } from "@/lib/curriculum-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -20,10 +22,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { GuidePanel } from "@/components/shared/guide-panel";
 import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
-import {
-  LessonMultiSelector,
-  type LessonStatBadge,
-} from "@/components/shared/lesson-multi-selector";
 import {
   Card,
   CardContent,
@@ -40,15 +38,15 @@ import {
 } from "lucide-react";
 
 const WIZARD_STEPS = [
-  { id: 1, title: "Thông tin & Lớp" },
-  { id: 2, title: "Chọn Bài học" },
-  { id: 3, title: "Cấu hình & Mã đề" },
-  { id: 4, title: "Chọn câu / Random" },
-  { id: 5, title: "Xem trước & Tạo đề" },
+  { id: 1, title: "Ngành, Lớp & Môn" },
+  { id: 2, title: "Chọn Chủ đề" },
+  { id: 3, title: "Thiết lập đề" },
+  { id: 4, title: "Chọn / Sinh câu" },
+  { id: 5, title: "Xem trước & Tạo" },
 ] as const;
 
 const SELECTION_MODE_LABELS: Record<ExamSelectionMode, string> = {
-  AUTO: "Tự động theo Bài học",
+  AUTO: "Tự động theo Chủ đề",
   MANUAL: "Chọn thủ công",
   HYBRID: "Kết hợp Ma trận",
 };
@@ -57,6 +55,7 @@ interface ExamCreatorWizardProps {
   classes: ClassRecord[];
   subjects: SubjectRecord[];
   lessons?: LessonRecord[];
+  topics?: TopicRecord[];
   blueprints: BlueprintWithDetails[];
   approvedQuestions: QuestionListItem[];
 }
@@ -64,17 +63,21 @@ interface ExamCreatorWizardProps {
 export function ExamCreatorWizard({
   classes,
   subjects,
-  lessons = [],
+  topics = [],
   blueprints,
   approvedQuestions,
 }: ExamCreatorWizardProps) {
   const router = useRouter();
+  const availableSubjects =
+    subjects.length > 0 ? subjects : getFixedSystemSubjects();
   const [step, setStep] = useState<number>(1);
   const [title, setTitle] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [classId, setClassId] = useState("");
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
-  const [selectedLessonIds, setSelectedLessonIds] = useState<string[]>([]);
+  const [subjectId, setSubjectId] = useState(
+    availableSubjects[0]?.id ?? "sub_giao_ly"
+  );
+  const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [questionCount, setQuestionCount] = useState("10");
   const [examType, setExamType] = useState<ExamType>("MIDTERM");
   const [examDate, setExamDate] = useState(
@@ -93,25 +96,9 @@ export function ExamCreatorWizard({
   const [error, setError] = useState<string | null>(null);
 
   const selectedClass = classes.find((c) => c.id === classId);
-  const selectedSubject = subjects.find((s) => s.id === subjectId);
+  const selectedSubject = availableSubjects.find((s) => s.id === subjectId);
   const selectedBlueprint = blueprints.find((b) => b.id === blueprintId);
-  const classLessons = filterLessonsByClass(lessons, classId, subjectId);
-
-  // Per-lesson APPROVED stats for Step 2
-  const statsByLessonId: Record<string, LessonStatBadge> = {};
-  for (const l of classLessons) {
-    const approvedInLesson = approvedQuestions.filter(
-      (q) =>
-        q.status === "APPROVED" &&
-        q.class_id === classId &&
-        (!subjectId || q.subject_id === subjectId) &&
-        (q.lesson_ids?.includes(l.id) || q.lesson_id === l.id)
-    ).length;
-    statsByLessonId[l.id] = {
-      total: approvedInLesson,
-      approved: approvedInLesson,
-    };
-  }
+  const subjectTopics = filterTopicsBySubject(topics, subjectId);
 
   const matchingBlueprints = blueprints.filter(
     (b) =>
@@ -119,21 +106,22 @@ export function ExamCreatorWizard({
       (!subjectId || b.subject_id === subjectId)
   );
 
-  // STRICT: Only APPROVED questions belonging to selectedLessonIds!
-  const selectedLessonSet = new Set(selectedLessonIds);
+  // STRICT: Only APPROVED questions matching Class + Subject + selectedTopicIds!
+  const selectedTopicSet = new Set(selectedTopicIds);
   const matchingApproved = approvedQuestions.filter((q) => {
     if (q.status !== "APPROVED") return false;
     if (classId && q.class_id !== classId) return false;
     if (subjectId && q.subject_id !== subjectId) return false;
-    if (selectedLessonSet.size === 0) return false;
-    const qLessons =
-      q.lesson_ids && q.lesson_ids.length > 0
-        ? q.lesson_ids
-        : q.lesson_id
-          ? [q.lesson_id]
-          : [];
-    return qLessons.some((lid) => selectedLessonSet.has(lid));
+    if (selectedTopicSet.size === 0) return false;
+    return Boolean(q.topic_id) && selectedTopicSet.has(q.topic_id);
   });
+
+  function toggleTopic(id: string) {
+    setSelectedTopicIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+    setSelectedQuestionIds([]);
+  }
 
   function toggleQuestion(id: string) {
     setSelectedQuestionIds((prev) =>
@@ -156,15 +144,19 @@ export function ExamCreatorWizard({
         setError("Vui lòng chọn Lớp học thuộc Ngành đã chọn.");
         return;
       }
+      if (!subjectId) {
+        setError("Vui lòng chọn Môn học (Giáo lý hoặc Kinh Thánh).");
+        return;
+      }
     }
     if (step === 2) {
-      if (selectedLessonIds.length === 0) {
-        setError("Vui lòng chọn ít nhất một Bài học để làm phạm vi ra đề.");
+      if (selectedTopicIds.length === 0) {
+        setError("Vui lòng chọn ít nhất một Chủ đề thuộc Môn học đã chọn để làm phạm vi ra đề.");
         return;
       }
     }
     if (step === 4 && selectionMode === "MANUAL" && selectedQuestionIds.length === 0) {
-      setError("Chế độ Thủ công cần chọn ít nhất 1 câu hỏi đã duyệt thuộc các bài học đã chọn.");
+      setError("Chế độ Thủ công cần chọn ít nhất 1 câu hỏi đã duyệt thuộc các chủ đề đã chọn.");
       return;
     }
     if (step === 4 && selectionMode === "HYBRID" && !blueprintId) {
@@ -179,7 +171,7 @@ export function ExamCreatorWizard({
       }
       if (matchingApproved.length < need) {
         setError(
-          `Không đủ câu hỏi đã duyệt trong các bài học đã chọn (cần ${need} câu, hiện có ${matchingApproved.length} câu). Hệ thống tuyệt đối không tự động lấy câu hỏi từ các bài học khác.`
+          `Không đủ câu hỏi đã duyệt trong các chủ đề đã chọn (cần ${need} câu, hiện có ${matchingApproved.length} câu). Hệ thống tuyệt đối không lấy câu hỏi ngoài phạm vi chủ đề đã chọn.`
         );
         return;
       }
@@ -199,8 +191,8 @@ export function ExamCreatorWizard({
           department_id: departmentId,
           class_id: classId,
           subject_id: subjectId,
-          selected_lesson_ids: selectedLessonIds,
-          require_lessons: true,
+          selected_topic_ids: selectedTopicIds,
+          require_topics: true,
           question_count: Number(questionCount) || 10,
           exam_type: examType,
           exam_date: examDate,
@@ -310,13 +302,11 @@ export function ExamCreatorWizard({
                       onDepartmentChange={(dept) => {
                         setDepartmentId(dept);
                         setClassId("");
-                        setSelectedLessonIds([]);
                         setSelectedQuestionIds([]);
                         setBlueprintId("");
                       }}
                       onClassChange={(cls) => {
                         setClassId(cls);
-                        setSelectedLessonIds([]);
                         setSelectedQuestionIds([]);
                         setBlueprintId("");
                       }}
@@ -330,10 +320,14 @@ export function ExamCreatorWizard({
                     </label>
                     <select
                       value={subjectId}
-                      onChange={(e) => setSubjectId(e.target.value)}
+                      onChange={(e) => {
+                        setSubjectId(e.target.value);
+                        setSelectedTopicIds([]);
+                        setSelectedQuestionIds([]);
+                      }}
                       className="h-10 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
                     >
-                      {subjects.map((s) => (
+                      {availableSubjects.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
                         </option>
@@ -372,28 +366,94 @@ export function ExamCreatorWizard({
             {step === 2 && (
               <>
                 <CardHeader>
-                  <CardTitle>Bước 2: Chọn Bài học phạm vi ra đề *</CardTitle>
+                  <CardTitle>Bước 2: Chọn Chủ đề phạm vi ra đề *</CardTitle>
                   <CardDescription>
-                    Hệ thống CHỈ lấy câu hỏi đã phê duyệt thuộc các bài học bạn chọn bên dưới. Tuyệt đối không lấy ngẫu nhiên câu hỏi từ bài khác.
+                    Hệ thống CHỈ lấy câu hỏi đã phê duyệt thuộc Môn{" "}
+                    <strong>{selectedSubject?.name ?? ""}</strong> và các Chủ đề
+                    bạn chọn bên dưới. Tuyệt đối không lấy câu hỏi ngoài phạm vi.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <LessonMultiSelector
-                    classId={classId}
-                    lessons={classLessons}
-                    selectedLessonIds={selectedLessonIds}
-                    onChange={(nextIds) => {
-                      setSelectedLessonIds(nextIds);
-                      setSelectedQuestionIds([]);
-                    }}
-                    statsByLessonId={statsByLessonId}
-                    label="Danh sách Bài học thuộc lớp đã chọn"
-                    required
-                    maxHeightClass="max-h-72"
-                  />
+                  {subjectTopics.length === 0 ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
+                      Môn <strong>{selectedSubject?.name}</strong> hiện chưa có Chủ đề nào. Vui lòng vào mục{" "}
+                      <a href="/curriculum" className="font-semibold underline">
+                        Chương trình học
+                      </a>{" "}
+                      để thêm Chủ đề.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-700">
+                          Danh sách Chủ đề ({selectedTopicIds.length}/{subjectTopics.length} đã chọn)
+                        </span>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedTopicIds(subjectTopics.map((t) => t.id))
+                            }
+                            className="font-medium text-blue-700 hover:underline"
+                          >
+                            Chọn tất cả
+                          </button>
+                          <span className="text-slate-300">|</span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTopicIds([])}
+                            className="text-slate-500 hover:underline"
+                          >
+                            Bỏ chọn
+                          </button>
+                        </div>
+                      </div>
+                      <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+                        {subjectTopics.map((topic) => {
+                          const checked = selectedTopicSet.has(topic.id);
+                          const countInTopic = approvedQuestions.filter(
+                            (q) =>
+                              q.status === "APPROVED" &&
+                              q.class_id === classId &&
+                              q.subject_id === subjectId &&
+                              q.topic_id === topic.id
+                          ).length;
+                          return (
+                            <label
+                              key={topic.id}
+                              className={`flex cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
+                                checked ? "bg-blue-50/70" : "hover:bg-slate-50"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleTopic(topic.id)}
+                                  className="h-4 w-4 accent-blue-700"
+                                />
+                                <span className="font-medium text-slate-800">
+                                  {topic.name}
+                                </span>
+                              </div>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  countInTopic > 0
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-slate-100 text-slate-500"
+                                }`}
+                              >
+                                {countInTopic} câu đã duyệt
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <div className="rounded-[var(--radius-md)] border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
                     Tổng số câu hỏi đã phê duyệt khả dụng trong{" "}
-                    <strong>{selectedLessonIds.length} bài học đã chọn</strong>:{" "}
+                    <strong>{selectedTopicIds.length} chủ đề đã chọn</strong>:{" "}
                     <strong className="text-sm">{matchingApproved.length} câu</strong>
                   </div>
                 </CardContent>
@@ -480,10 +540,10 @@ export function ExamCreatorWizard({
             {step === 4 && (
               <>
                 <CardHeader>
-                  <CardTitle>Bước 4: Chọn chế độ &amp; câu hỏi thuộc Bài học đã chọn</CardTitle>
+                  <CardTitle>Bước 4: Chọn chế độ &amp; câu hỏi thuộc Chủ đề đã chọn</CardTitle>
                   <CardDescription>
-                    Kho câu hỏi đã phê duyệt thuộc {selectedLessonIds.length} bài học đã chọn:{" "}
-                    <strong>{matchingApproved.length} câu</strong> (tuyệt đối không lấy từ bài ngoài danh sách).
+                    Kho câu hỏi đã phê duyệt thuộc {selectedTopicIds.length} chủ đề đã chọn:{" "}
+                    <strong>{matchingApproved.length} câu</strong> (tuyệt đối không lấy ngoài phạm vi).
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -727,9 +787,9 @@ export function ExamCreatorWizard({
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-[var(--color-text-secondary)]">Bài học phạm vi:</span>
+                <span className="text-[var(--color-text-secondary)]">Chủ đề phạm vi:</span>
                 <span className="font-semibold text-blue-700">
-                  {selectedLessonIds.length} bài học
+                  {selectedTopicIds.length} chủ đề
                 </span>
               </div>
               <div className="flex justify-between gap-2">
