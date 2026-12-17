@@ -195,6 +195,61 @@ export class GoogleSheetsStore implements ITableStore {
     return promise;
   }
 
+  private isMissingRangeError(err: unknown): boolean {
+    const status =
+      typeof err === "object" && err !== null && "code" in err
+        ? Number((err as { code?: unknown }).code)
+        : 0;
+    const msg = err instanceof Error ? err.message : "";
+    return (
+      status === 400 &&
+      (msg.includes("Unable to parse range") || msg.includes("not found"))
+    );
+  }
+
+  /**
+   * Auto-creates ONLY the specific tabs that are missing in the Google Spreadsheet
+   * and writes their row-1 headers, leaving all existing tabs & data 100% untouched.
+   */
+  private async ensureSpecificSheets(targetSheets: SheetName[]): Promise<void> {
+    const meta = await withRetry(() =>
+      this.sheetsApi.spreadsheets.get({
+        spreadsheetId: this.spreadsheetId,
+        fields: "sheets(properties(title))",
+      })
+    );
+    const existingTitles = new Set(
+      (meta.data.sheets ?? []).map((s) => s.properties?.title).filter(Boolean)
+    );
+    const missing = targetSheets.filter((name) => !existingTitles.has(name));
+    if (missing.length === 0) return;
+
+    await withRetry(() =>
+      this.sheetsApi.spreadsheets.batchUpdate({
+        spreadsheetId: this.spreadsheetId,
+        requestBody: {
+          requests: missing.map((title) => ({
+            addSheet: { properties: { title } },
+          })),
+        },
+      })
+    );
+
+    await withRetry(() =>
+      this.sheetsApi.spreadsheets.values.batchUpdate({
+        spreadsheetId: this.spreadsheetId,
+        requestBody: {
+          valueInputOption: "RAW",
+          data: missing.map((sheet) => ({
+            range: `'${sheet}'!A1`,
+            values: [[...SHEET_HEADERS[sheet]]],
+          })),
+        },
+      })
+    );
+    this.sheetIdCache = null;
+  }
+
   private async flushBatchReads(): Promise<void> {
     const entries = Array.from(this.pendingBatch.entries());
     this.pendingBatch.clear();
@@ -203,13 +258,26 @@ export class GoogleSheetsStore implements ITableStore {
     const sheets = entries.map(([sheet]) => sheet);
     const ranges = sheets.map((s) => `'${s}'!A2:ZZ`);
 
-    try {
-      const response = await withRetry(() =>
+    const executeBatchGet = () =>
+      withRetry(() =>
         this.sheetsApi.spreadsheets.values.batchGet({
           spreadsheetId: this.spreadsheetId,
           ranges,
         })
       );
+
+    try {
+      let response;
+      try {
+        response = await executeBatchGet();
+      } catch (firstErr) {
+        if (this.isMissingRangeError(firstErr)) {
+          await this.ensureSpecificSheets(sheets);
+          response = await executeBatchGet();
+        } else {
+          throw firstErr;
+        }
+      }
 
       const valueRanges = response.data.valueRanges ?? [];
       entries.forEach(([sheet, waiters], idx) => {
@@ -287,16 +355,28 @@ export class GoogleSheetsStore implements ITableStore {
     const headers = SHEET_HEADERS[sheet];
     const values = [objectToRowArray(headers, row)];
 
-    await withRetry(() =>
-      this.sheetsApi.spreadsheets.values.append({
-        spreadsheetId: this.spreadsheetId,
-        range: `'${sheet}'!A:A`,
-        // RAW prevents Google Sheets Formula Injection (=, +, -, @)
-        valueInputOption: "RAW",
-        insertDataOption: "INSERT_ROWS",
-        requestBody: { values },
-      })
-    );
+    const doAppend = () =>
+      withRetry(() =>
+        this.sheetsApi.spreadsheets.values.append({
+          spreadsheetId: this.spreadsheetId,
+          range: `'${sheet}'!A:A`,
+          // RAW prevents Google Sheets Formula Injection (=, +, -, @)
+          valueInputOption: "RAW",
+          insertDataOption: "INSERT_ROWS",
+          requestBody: { values },
+        })
+      );
+
+    try {
+      await doAppend();
+    } catch (err) {
+      if (this.isMissingRangeError(err)) {
+        await this.ensureSpecificSheets([sheet]);
+        await doAppend();
+      } else {
+        throw err;
+      }
+    }
 
     // Write-through cache update (avoids unnecessary re-read on next access)
     const cached = this.cache.get(sheet);
