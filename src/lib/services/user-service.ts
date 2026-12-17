@@ -12,6 +12,17 @@ import {
 } from "@/lib/validators/phase1";
 import type { ActorContext, RoleCode, UserRecord, UserScopeRecord } from "@/types/domain";
 
+const APPROVER_ROLES: RoleCode[] = [
+  "SUPER_ADMIN",
+  "EDUCATION_ADMIN",
+  "PRIEST_APPROVER",
+  "SENIOR_LEADER_APPROVER",
+];
+
+function hasApproverRole(roles: RoleCode[]): boolean {
+  return roles.some((r) => APPROVER_ROLES.includes(r));
+}
+
 export interface UserWithAccess extends UserRecord {
   roles: RoleCode[];
   scopes: UserScopeRecord[];
@@ -66,10 +77,17 @@ export async function createUserByAdmin(
   });
 
   await rbacRepo.setUserRoles(user.id, input.roles, active.user.id);
+  const canApproveDefault = hasApproverRole(input.roles);
   const scopes =
     input.scopes.length > 0
       ? input.scopes
-      : [{ scope_type: "ALL" as const, scope_id: "*", can_approve: false }];
+      : [
+          {
+            scope_type: "ALL" as const,
+            scope_id: "*",
+            can_approve: canApproveDefault,
+          },
+        ];
   await rbacRepo.setUserScopes(user.id, scopes, active.user.id);
 
   await logAudit({
@@ -141,6 +159,26 @@ export async function updateUserByAdmin(
   }
   if (input.scopes) {
     await rbacRepo.setUserScopes(targetUserId, input.scopes, active.user.id);
+  } else if (input.roles) {
+    // Keep can_approve in sync when Admin changes a user's role in /admin UI
+    const canApprove = hasApproverRole(input.roles);
+    const existingTarget = allUsers.find((u) => u.id === targetUserId);
+    const existingScopes = existingTarget?.scopes ?? [];
+    const nextScopes =
+      existingScopes.length > 0
+        ? existingScopes.map((s) => ({
+            scope_type: s.scope_type,
+            scope_id: s.scope_id,
+            can_approve: canApprove,
+          }))
+        : [
+            {
+              scope_type: "ALL" as const,
+              scope_id: "*",
+              can_approve: canApprove,
+            },
+          ];
+    await rbacRepo.setUserScopes(targetUserId, nextScopes, active.user.id);
   }
 
   await logAudit({
