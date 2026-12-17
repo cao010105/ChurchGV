@@ -18,6 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import {
   DEFAULT_PAGE_SIZE,
   Pagination,
@@ -101,6 +104,7 @@ export function BlueprintsManager({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const { notifySuccess, notifyError, confirm } = useGlobalNotification();
 
   const pagedBlueprints = paginateItems(blueprints, page, DEFAULT_PAGE_SIZE);
 
@@ -253,18 +257,34 @@ export function BlueprintsManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(
+        const msg =
           data.details?.[0]?.message ??
-            data.error ??
-            (isEditing ? "Cập nhật ma trận thất bại." : "Tạo ma trận thất bại.")
-        );
+          data.error ??
+          (isEditing ? "Cập nhật ma trận thất bại." : "Tạo ma trận thất bại.");
+        setError(msg);
+        notifyError({
+          title: isEditing ? "Cập nhật ma trận thất bại" : "Tạo ma trận thất bại",
+          message: msg,
+          nextStepText: "Dữ liệu bạn đã nhập vẫn được giữ nguyên.",
+        });
       } else {
         resetForm();
-        setSuccess(
-          isEditing
-            ? `Đã cập nhật ma trận "${data.blueprint.title}". Vui lòng kiểm tra lại và xác nhận ma trận.`
-            : `Đã tạo ma trận "${data.blueprint.title}". Hãy kiểm tra đối chiếu kho câu hỏi đã duyệt và xác nhận ma trận.`
-        );
+        const msg = isEditing
+          ? `Đã cập nhật ma trận "${data.blueprint.title}". Vui lòng kiểm tra lại và xác nhận ma trận.`
+          : `Đã tạo ma trận "${data.blueprint.title}". Hãy kiểm tra đối chiếu kho câu hỏi đã duyệt và xác nhận ma trận.`;
+        setSuccess(msg);
+        notifySuccess({
+          title: isEditing
+            ? "Cập nhật ma trận thành công!"
+            : "Tạo ma trận đề thi thành công!",
+          message: msg,
+          details: [
+            { label: "Tên ma trận", value: data.blueprint.title },
+            { label: "Mã ma trận", value: data.blueprint.code },
+            { label: "Tổng điểm", value: `${data.blueprint.total_points} điểm` },
+          ],
+          statusText: "Ma trận đã được lưu vào hệ thống.",
+        });
         await refresh();
       }
     } finally {
@@ -273,7 +293,14 @@ export function BlueprintsManager({
   }
 
   async function handleDelete(bp: BlueprintWithDetails) {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa ma trận "${bp.title}" không?`)) {
+    const ok = await confirm({
+      title: "Xác nhận xóa Ma trận đề thi",
+      message: `Bạn có chắc chắn muốn xóa ma trận "${bp.title}" không? Thao tác này không thể hoàn tác.`,
+      confirmLabel: "Xóa ma trận",
+      cancelLabel: "Hủy bỏ",
+      variant: "destructive",
+    });
+    if (!ok) {
       return;
     }
     setError(null);
@@ -285,11 +312,17 @@ export function BlueprintsManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Không thể xóa ma trận.");
+        const msg = data.error ?? "Không thể xóa ma trận.";
+        setError(msg);
+        notifyError({ title: "Không thể xóa ma trận", message: msg });
         window.scrollTo({ top: 0, behavior: "smooth" });
       } else {
         if (editingId === bp.id) resetForm();
         setSuccess(`Đã xóa ma trận "${bp.title}".`);
+        notifySuccess({
+          title: "Đã xóa ma trận thành công!",
+          message: `Đã xóa ma trận "${bp.title}" khỏi hệ thống.`,
+        });
         await refresh();
       }
     } finally {
@@ -305,9 +338,17 @@ export function BlueprintsManager({
     });
     const data = await res.json();
     if (!res.ok) {
-      setError(data.error ?? "Không thể xác nhận ma trận.");
+      const msg = data.error ?? "Không thể xác nhận ma trận.";
+      setError(msg);
+      notifyError({ title: "Ma trận chưa đủ điều kiện xác nhận", message: msg });
     } else {
-      setSuccess("Ma trận hợp lệ 100% và đã được xác nhận để tạo đề thi!");
+      const msg = "Ma trận hợp lệ 100% và đã được xác nhận để tạo đề thi!";
+      setSuccess(msg);
+      notifySuccess({
+        title: "Xác nhận Ma trận thành công!",
+        message: msg,
+        statusText: "Bạn đã có thể dùng ma trận này để sinh đề thi chính thức.",
+      });
       await refresh();
     }
   }
@@ -323,6 +364,8 @@ export function BlueprintsManager({
           động đối chiếu từng ô ma trận với kho câu hỏi đã phê duyệt.
         </p>
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.blueprints} />
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">

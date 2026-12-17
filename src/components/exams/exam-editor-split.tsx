@@ -9,6 +9,10 @@ import { resolveExamHeaderConfig } from "@/modules/exams/domain/exam-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
+import { buildExamExportNotification } from "@/components/notifications/notification-queue";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import {
   ArrowDown,
   ArrowUp,
@@ -62,6 +66,8 @@ export function ExamEditorSplit({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const { notify, notifySuccess, notifyError, showLoading } =
+    useGlobalNotification();
   const previewRef = useRef<HTMLDivElement | null>(null);
   const [estimatedPages, setEstimatedPages] = useState(1);
 
@@ -145,22 +151,85 @@ export function ExamEditorSplit({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Lưu thay đổi thất bại.");
+        const msg = data.error ?? "Lưu thay đổi thất bại.";
+        setError(msg);
+        notifyError({ title: "Lưu đề thi thất bại", message: msg });
       } else {
         setExam(data.exam);
-        setSuccess(
-          lockVersion
-            ? `Đã khóa Mã đề ${activeVersion.exam_code} thành công.`
-            : `Đã lưu thay đổi Mã đề ${activeVersion.exam_code}.`
-        );
+        const msg = lockVersion
+          ? `Đã khóa Mã đề ${activeVersion.exam_code} thành công.`
+          : `Đã lưu thay đổi Mã đề ${activeVersion.exam_code}.`;
+        setSuccess(msg);
+        notifySuccess({
+          title: lockVersion
+            ? "Đã khóa đề thi thành công!"
+            : "Đã lưu thay đổi đề thi!",
+          message: msg,
+          details: [
+            { label: "Đề thi", value: exam.title },
+            { label: "Mã đề", value: activeVersion.exam_code },
+            { label: "Số câu hỏi", value: `${questions.length} câu` },
+          ],
+          statusText: lockVersion
+            ? "Mã đề đã được khóa cố định, sẵn sàng xuất Word/PDF và in ấn."
+            : "Bản biên tập đã được lưu an toàn.",
+        });
       }
     } finally {
       setSaving(false);
     }
   }
 
+  async function handleExport(format: "DOCX" | "PDF") {
+    showLoading(
+      `Đang tạo tệp ${format === "DOCX" ? "Word (.docx)" : "PDF (.pdf)"}...`,
+      `Hệ thống đang xuất đề thi "${exam.title}" theo chuẩn khổ giấy A4.`
+    );
+    try {
+      const url = `/api/exams/${exam.id}/export?format=${format.toLowerCase()}&type=${exportType}&versionId=${activeVersion.id}`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        notifyError({
+          title: `Xuất ${format} thất bại`,
+          message:
+            errData.error ??
+            `Không thể tạo tệp ${format} cho đề thi này. Vui lòng thử lại.`,
+        });
+        return;
+      }
+      const blob = await res.blob();
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = dlUrl;
+      a.download = `${exam.code}-${exportType.toLowerCase()}.${format.toLowerCase()}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(dlUrl);
+
+      notify(
+        buildExamExportNotification({
+          examTitle: exam.title,
+          format,
+          questionCount: questions.length,
+          variantCount:
+            exportType === "MULTI_CODE_BUNDLE" ? exam.versions.length : 1,
+        })
+      );
+    } catch {
+      notifyError({
+        title: `Xuất ${format} thất bại`,
+        message: "Lỗi kết nối khi tải tệp đề thi. Vui lòng thử lại.",
+      });
+    }
+  }
+
   return (
     <div className="space-y-4">
+      <GuidePanel {...PAGE_GUIDES.examEditor} defaultCollapsed />
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
         <div>
@@ -225,22 +294,23 @@ export function ExamEditorSplit({
                 <option value="MULTI_CODE_BUNDLE">Tất cả mã đề</option>
               </select>
 
-              <a
-                href={`/api/exams/${exam.id}/export?format=docx&type=${exportType}&versionId=${activeVersion.id}`}
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => handleExport("DOCX")}
               >
-                <Button size="sm">
-                  <Download className="h-3.5 w-3.5" />
-                  DOCX
-                </Button>
-              </a>
-              <a
-                href={`/api/exams/${exam.id}/export?format=pdf&type=${exportType}&versionId=${activeVersion.id}`}
+                <Download className="h-3.5 w-3.5" />
+                DOCX
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => handleExport("PDF")}
               >
-                <Button size="sm" variant="outline">
-                  <Download className="h-3.5 w-3.5" />
-                  PDF
-                </Button>
-              </a>
+                <Download className="h-3.5 w-3.5" />
+                PDF
+              </Button>
               <Link
                 href={`/exams/${exam.id}/print?versionId=${activeVersion.id}`}
                 target="_blank"

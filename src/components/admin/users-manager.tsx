@@ -6,6 +6,9 @@ import type { UserWithAccess } from "@/lib/services/user-service";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import {
   DEFAULT_PAGE_SIZE,
   Pagination,
@@ -51,6 +54,7 @@ export function UsersManager({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const { notifySuccess, notifyError } = useGlobalNotification();
 
   async function refresh() {
     const res = await fetch("/api/admin/users");
@@ -78,11 +82,22 @@ export function UsersManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Không thể thêm tài khoản.");
+        const msg = data.error ?? "Không thể thêm tài khoản.";
+        setError(msg);
+        notifyError({ title: "Không thể thêm tài khoản", message: msg });
       } else {
         setEmail("");
         setFullName("");
         setSuccess(`Đã thêm tài khoản ${data.user.email}.`);
+        notifySuccess({
+          title: "Thêm tài khoản thành công!",
+          message: `Tài khoản ${data.user.email} đã được cấp quyền vào hệ thống.`,
+          details: [
+            { label: "Họ và tên", value: data.user.full_name },
+            { label: "Email Google", value: data.user.email },
+          ],
+          statusText: "Người dùng có thể đăng nhập bằng Google ngay bây giờ.",
+        });
         await refresh();
       }
     } finally {
@@ -103,9 +118,16 @@ export function UsersManager({
     });
     const data = await res.json();
     if (!res.ok) {
-      setError(data.error ?? "Cập nhật thất bại.");
+      const msg = data.error ?? "Cập nhật thất bại.";
+      setError(msg);
+      notifyError({ title: "Cập nhật tài khoản thất bại", message: msg });
     } else {
       setSuccess("Đã cập nhật tài khoản thành công.");
+      notifySuccess({
+        title: "Cập nhật tài khoản thành công!",
+        message: "Vai trò / trạng thái tài khoản đã được lưu và áp dụng ngay.",
+        autoCloseMs: 3000,
+      });
       await refresh();
     }
   }
@@ -124,6 +146,8 @@ export function UsersManager({
           Admin.
         </p>
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.admin} />
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">

@@ -1,4 +1,4 @@
-import { questionsRepo } from "@/lib/db/question-repositories";
+﻿import { questionsRepo } from "@/lib/db/question-repositories";
 import { AI_DISCLAIMER } from "@/modules/ai/domain/ai-provider";
 import type { ActorContext, ContentGroup, QuestionType } from "@/types/domain";
 import { AiCoreOrchestrator } from "../application/orchestrator";
@@ -152,7 +152,7 @@ function runDeterministicReview(
   // 6. Accuracy, Difficulty, Age suitability
   const accuracyScore = requiresPriestCheck ? 75 : 85;
   const accuracyNote = requiresPriestCheck
-    ? "Nội dung thuộc nhóm Giáo lý / Kinh Thánh / Thần học — cần Cha phê duyệt bổ sung ở bước 2 QL-01."
+    ? "Nội dung thuộc nhóm Giáo lý / Kinh Thánh / Thần học — cần Cha phê duyệt bổ sung ở bước 2."
     : "Cấu trúc kiến thức hợp lý, cần người phê duyệt xác nhận.";
 
   const ageNote = input.class_name
@@ -203,7 +203,7 @@ export class AiQuestionReviewerAgent {
     const baseline = runDeterministicReview(input, existingStems);
 
     const taskInstruction = [
-      "Đánh giá chất lượng câu hỏi giáo lý sau (CHỈ đưa ra nhận xét, cảnh báo và đề xuất sửa; TUYỆT ĐỐI KHÔNG tự phê duyệt QL-01).",
+      "Đánh giá chất lượng câu hỏi giáo lý sau (CHỈ đưa ra nhận xét, cảnh báo và đề xuất sửa; TUYỆT ĐỐI KHÔNG tự phê duyệt).",
       `Trả về JSON: {"extraWarnings": string[], "extraSuggestions": string[], "clarityNote": string, "ageNote": string}.`,
     ].join("\n");
 

@@ -1,4 +1,4 @@
-import {
+﻿import {
   AI_DISCLAIMER,
   type AiOutlineAnalysisInput,
   type AiOutlineAnalysisResult,
@@ -96,7 +96,7 @@ export class HeuristicAiFallbackProvider implements IAiProvider {
       theologyReviewFlag,
       theologyWarning: theologyReviewFlag
         ? `Phát hiện nội dung giáo lý/Kinh Thánh (${matchedKeywords.join(", ") || input.contentGroup}). Bắt buộc có bước phê duyệt của Cha trước khi đưa vào ngân hàng chính thức.`
-        : "Không phát hiện từ khóa thần học nhạy cảm; vẫn cần duyệt theo quy trình QL-01.",
+        : "Không phát hiện từ khóa thần học nhạy cảm; vẫn cần duyệt theo quy trình phê duyệt.",
       ageAppropriatenessNote: input.className
         ? `Cần đối chiếu độ dài và từ ngữ cho phù hợp học viên lớp ${input.className}.`
         : "Nên kiểm tra lại ngôn từ phù hợp với ngành/lớp áp dụng.",

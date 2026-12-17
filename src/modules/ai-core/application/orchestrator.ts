@@ -1,4 +1,4 @@
-import type { ScopeTarget } from "@/lib/rbac/authorization";
+﻿import type { ScopeTarget } from "@/lib/rbac/authorization";
 import { nowIso, safeJsonParse } from "@/lib/utils";
 import type { ActorContext, PermissionAction } from "@/types/domain";
 import {
@@ -73,7 +73,7 @@ export class AiCoreOrchestrator {
       input.scope
     );
 
-    // 2. QL-01 Governance Guard
+    // 2. Governance Guard
     try {
       AiApprovalGuard.assertActionAllowed(input.taskType);
     } catch (err) {
@@ -83,7 +83,7 @@ export class AiCoreOrchestrator {
         agent_code: input.agentCode,
         action: input.taskType,
         status: "BLOCKED",
-        error_message: err instanceof Error ? err.message : "Hành động bị cấm bởi QL-01.",
+        error_message: err instanceof Error ? err.message : "Hành động bị cấm bởi quy trình phê duyệt.",
       });
       throw err;
     }

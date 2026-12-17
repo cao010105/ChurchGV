@@ -1,4 +1,4 @@
-import { curriculumRepo } from "@/lib/db/curriculum-repositories";
+﻿import { curriculumRepo } from "@/lib/db/curriculum-repositories";
 import { classesRepo, subjectsRepo } from "@/lib/db/repositories";
 import { createQuestion } from "@/lib/services/question-service";
 import { departmentClassService } from "@/modules/classes/application/department-class-service";
@@ -133,7 +133,7 @@ function buildFallbackQuestions(params: {
       difficulty_level: params.difficultyLevel,
       options,
       answer_key_text: answerKeyText,
-      explanation_html: `Câu hỏi nháp kiểm tra kiến thức chủ đề "${focus}" ở lớp ${params.className}. Giáo lý viên vui lòng kiểm tra lại câu chữ trước khi gửi duyệt QL-01.`,
+      explanation_html: `Câu hỏi nháp kiểm tra kiến thức chủ đề "${focus}" ở lớp ${params.className}. Giáo lý viên vui lòng kiểm tra lại câu chữ trước khi gửi duyệt.`,
       scripture_citation: "",
       source_reference: hasSource
         ? "Tài liệu giáo lý do người dùng cung cấp"
@@ -297,7 +297,7 @@ export class AiQuestionCreatorAgent {
   }
 
   /**
-   * Saves selected AI-generated questions into the Question Bank strictly as DRAFT (QL-01).
+   * Saves selected AI-generated questions into the Question Bank strictly as DRAFT.
    */
   static async saveDrafts(
     actor: ActorContext | null,
@@ -310,7 +310,7 @@ export class AiQuestionCreatorAgent {
       questions: GeneratedQuestionDraft[];
     }
   ) {
-    // Hard QL-01 Guard: AI-generated questions MUST ALWAYS enter as DRAFT
+    // Hard Guard: AI-generated questions MUST ALWAYS enter as DRAFT
     AiApprovalGuard.assertDraftOnlyQuestionWrite("DRAFT");
 
     const savedIds: string[] = [];
@@ -331,7 +331,7 @@ export class AiQuestionCreatorAgent {
         answer_key_text: q.answer_key_text || "",
         explanation_html: q.explanation_html || "",
         source_reference: q.source_reference || "AI đề xuất (Bản nháp)",
-        notes: q.evidence_warning || "Tạo bởi Trợ lý AI – Cần kiểm duyệt QL-01",
+        notes: q.evidence_warning || "Tạo bởi Trợ lý AI – Cần kiểm duyệt",
         options: q.options.map((o, idx) => ({
           option_key: o.option_key || OPTION_KEYS[idx] || String(idx + 1),
           content_html: o.content_html,

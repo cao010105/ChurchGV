@@ -20,6 +20,9 @@ import {
   paginateItems,
 } from "@/components/ui/pagination";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { formatContentGroupLabel } from "@/lib/ui/labels";
 import { filterLessonsByClass } from "@/lib/curriculum-filters";
 import {
@@ -87,6 +90,7 @@ export function CurriculumManager({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { notifySuccess, notifyError, confirm } = useGlobalNotification();
 
   // School Year form + edit state
   const [editingYearId, setEditingYearId] = useState<string | null>(null);
@@ -181,10 +185,23 @@ export function CurriculumManager({
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.details?.[0]?.message ?? json.error ?? "Lưu thất bại.");
+        const msg = json.details?.[0]?.message ?? json.error ?? "Lưu thất bại.";
+        setError(msg);
+        notifyError({
+          title: "Không thể lưu dữ liệu",
+          message: msg,
+          nextStepText: "Dữ liệu trên biểu mẫu vẫn được giữ nguyên.",
+        });
         return { ok: false };
       }
       setSuccess(okMessage);
+      if (entity !== "school_year") {
+        notifySuccess({
+          title: "Lưu thành công!",
+          message: okMessage,
+          statusText: "Dữ liệu chương trình học đã được lưu vào hệ thống.",
+        });
+      }
       await refresh();
       return { ok: true, json };
     } finally {
@@ -209,10 +226,18 @@ export function CurriculumManager({
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.details?.[0]?.message ?? json.error ?? "Cập nhật thất bại.");
+        const msg =
+          json.details?.[0]?.message ?? json.error ?? "Cập nhật thất bại.";
+        setError(msg);
+        notifyError({ title: "Cập nhật thất bại", message: msg });
         return false;
       }
       setSuccess(okMessage);
+      notifySuccess({
+        title: "Cập nhật thành công!",
+        message: okMessage,
+        statusText: "Thay đổi đã được lưu vào hệ thống.",
+      });
       await refresh();
       return true;
     } finally {
@@ -225,11 +250,14 @@ export function CurriculumManager({
     id: string,
     label: string
   ): Promise<boolean> {
-    if (
-      !window.confirm(
-        `Bạn có chắc chắn muốn xóa ${label} này không? Thao tác này không thể hoàn tác.`
-      )
-    ) {
+    const ok = await confirm({
+      title: "Xác nhận xóa dữ liệu",
+      message: `Bạn có chắc chắn muốn xóa ${label} này không? Thao tác này không thể hoàn tác.`,
+      confirmLabel: "Xóa ngay",
+      cancelLabel: "Hủy bỏ",
+      variant: "destructive",
+    });
+    if (!ok) {
       return false;
     }
     setError(null);
@@ -243,11 +271,18 @@ export function CurriculumManager({
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error ?? `Không thể xóa ${label}.`);
+        const msg = json.error ?? `Không thể xóa ${label}.`;
+        setError(msg);
+        notifyError({ title: "Không thể xóa", message: msg });
         window.scrollTo({ top: 0, behavior: "smooth" });
         return false;
       }
       setSuccess(`Đã xóa ${label}.`);
+      notifySuccess({
+        title: "Đã xóa thành công!",
+        message: `Đã xóa ${label} khỏi chương trình học.`,
+        statusText: "Dữ liệu đã được cập nhật.",
+      });
       await refresh();
       return true;
     } finally {
@@ -393,6 +428,8 @@ export function CurriculumManager({
           Chủ đề liên kết trực tiếp với Ngân hàng câu hỏi &amp; Ma trận đề thi.
         </p>
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.curriculum} />
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">

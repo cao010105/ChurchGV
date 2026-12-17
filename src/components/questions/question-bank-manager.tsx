@@ -28,6 +28,9 @@ import { DEFAULT_PAGE_SIZE, Pagination } from "@/components/ui/pagination";
 import { QuestionFormModal } from "./question-form-modal";
 import { BulkImportPanel } from "./bulk-import-panel";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import {
   Plus,
   Upload,
@@ -92,6 +95,7 @@ export function QuestionBankManager({
   const [detail, setDetail] = useState<QuestionDetail | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { notifySuccess, notifyError } = useGlobalNotification();
 
   async function fetchQuestions(override?: {
     search?: string;
@@ -155,15 +159,31 @@ export function QuestionBankManager({
     });
     const data = await res.json();
     if (!res.ok) {
-      setError(data.error ?? "Thao tác thất bại.");
+      const msg = data.error ?? "Thao tác thất bại.";
+      setError(msg);
+      notifyError({ title: "Thao tác thất bại", message: msg });
     } else {
       const labelMap = {
-        submit: "Đã gửi câu hỏi vào hàng chờ phê duyệt QL-01.",
+        submit: "Đã gửi câu hỏi vào hàng chờ phê duyệt.",
         duplicate: "Đã sao chép câu hỏi thành bản nháp mới.",
         archive: "Đã lưu trữ câu hỏi.",
         restore: "Đã khôi phục câu hỏi.",
       };
+      const titleMap = {
+        submit: "Gửi phê duyệt thành công!",
+        duplicate: "Sao chép câu hỏi thành công!",
+        archive: "Đã lưu trữ câu hỏi!",
+        restore: "Khôi phục câu hỏi thành công!",
+      };
       setMessage(labelMap[action]);
+      notifySuccess({
+        title: titleMap[action],
+        message: labelMap[action],
+        nextStepText:
+          action === "submit"
+            ? "Huynh trưởng cấp cao phụ trách lớp này sẽ nhận được yêu cầu phê duyệt."
+            : undefined,
+      });
       await fetchQuestions();
     }
   }
@@ -205,6 +225,10 @@ export function QuestionBankManager({
           </div>
         )}
       </div>
+
+      <GuidePanel
+        {...(onlyMine ? PAGE_GUIDES.myQuestions : PAGE_GUIDES.questions)}
+      />
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
@@ -349,7 +373,7 @@ export function QuestionBankManager({
                     <th className="py-2.5 pr-3">Nội dung câu hỏi</th>
                     <th className="py-2.5 pr-3">Lớp / Môn</th>
                     <th className="py-2.5 pr-3">Loại &amp; Độ khó</th>
-                    <th className="py-2.5 pr-3">Trạng thái QL-01</th>
+                    <th className="py-2.5 pr-3">Trạng thái duyệt</th>
                     <th className="py-2.5 text-right">Thao tác</th>
                   </tr>
                 </thead>
@@ -430,7 +454,7 @@ export function QuestionBankManager({
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  title="Gửi duyệt QL-01"
+                                  title="Gửi duyệt"
                                   onClick={() => runAction(q.id, "submit")}
                                 >
                                   <Send className="h-3.5 w-3.5" />
@@ -605,7 +629,7 @@ export function QuestionBankManager({
 
               <div>
                 <div className="text-xs font-semibold uppercase text-slate-500">
-                  Nhật ký phê duyệt QL-01 ({detail.approvals.length})
+                  Nhật ký phê duyệt ({detail.approvals.length})
                 </div>
                 {detail.approvals.length === 0 ? (
                   <p className="mt-1 text-xs text-slate-400">

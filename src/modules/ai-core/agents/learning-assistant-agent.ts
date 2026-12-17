@@ -1,4 +1,4 @@
-import { AuthorizationError } from "@/shared/domain/errors";
+﻿import { AuthorizationError } from "@/shared/domain/errors";
 import { AI_DISCLAIMER } from "@/modules/ai/domain/ai-provider";
 import type { ActorContext } from "@/types/domain";
 import { AiCoreOrchestrator } from "../application/orchestrator";
@@ -105,7 +105,7 @@ export class AiLearningAssistantAgent {
       TEACHING_METHOD:
         "Hãy gợi ý phương pháp giảng dạy và hoạt động sinh hoạt sinh động, phù hợp lứa tuổi thiếu nhi Giáo xứ.",
       COPILOT_CHAT:
-        "Trả lời câu hỏi hỗ trợ giáo lý viên một cách lịch sự, chính xác, không tự phê duyệt QL-01 và không tiết lộ đề thi chưa phát hành.",
+        "Trả lời câu hỏi hỗ trợ giáo lý viên một cách lịch sự, chính xác, không tự phê duyệt và không tiết lộ đề thi chưa phát hành.",
     };
 
     const isFlashcard = input.mode === "FLASHCARDS";

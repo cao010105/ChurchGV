@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useState } from "react";
 import type { AiAnalyticsReport } from "@/modules/ai-core/agents/analytics-agent";
@@ -542,7 +542,7 @@ export function AnalyticsLearningPanel({
           <CardHeader>
             <CardTitle>Hội thoại với Trợ lý AI Copilot</CardTitle>
             <CardDescription>
-              Trợ lý luôn tôn trọng phân quyền của bạn, không tự phê duyệt QL-01
+              Trợ lý luôn tôn trọng phân quyền của bạn, không tự phê duyệt
               và không tiết lộ đề thi chưa phát hành.
             </CardDescription>
           </CardHeader>

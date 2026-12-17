@@ -1,6 +1,10 @@
 import { getCurrentActor } from "@/lib/auth/session";
 import { assertPermission, hasPermission } from "@/lib/rbac/authorization";
 import { settingsRepo } from "@/lib/db/repositories";
+import { EmailNotificationService } from "@/modules/notifications/application/email-notification-service";
+import { EmailSettingsPanel } from "@/components/settings/email-settings-panel";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,8 +18,16 @@ import {
 export default async function SettingsPage() {
   const actor = await getCurrentActor();
   assertPermission(actor, "settings", "VIEW");
-  const settings = await settingsRepo.list();
   const canBackup = Boolean(actor && hasPermission(actor, "backup", "MANAGE"));
+  const canManageEmail = Boolean(
+    actor && hasPermission(actor, "settings", "MANAGE")
+  );
+
+  const [settings, emailConfig, emailData] = await Promise.all([
+    settingsRepo.list(),
+    canManageEmail ? EmailNotificationService.getRuntimeConfig() : null,
+    canManageEmail ? EmailNotificationService.getLogsAndStats(100) : null,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -24,10 +36,20 @@ export default async function SettingsPage() {
           Cài đặt Hệ thống &amp; Sao lưu Dữ liệu
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Cấu hình tên hiển thị nhà thờ, vai trò mặc định, cấp độ câu hỏi và
-          sao lưu toàn bộ 29 bảng cơ sở dữ liệu.
+          Cấu hình tên hiển thị nhà thờ, thông báo Email phê duyệt và sao
+          lưu toàn bộ cơ sở dữ liệu.
         </p>
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.settings} />
+
+      {canManageEmail && emailConfig && emailData && (
+        <EmailSettingsPanel
+          initialConfig={emailConfig}
+          initialLogs={emailData.logs}
+          initialStats={emailData.stats}
+        />
+      )}
 
       {canBackup && (
         <Card>

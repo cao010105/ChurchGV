@@ -16,6 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
+import { buildQuestionCreatedNotification } from "@/components/notifications/notification-queue";
+import { FieldTooltip } from "@/components/shared/guide-panel";
 import { Eye, Plus, Trash2, X } from "lucide-react";
 
 interface OptionDraft {
@@ -134,6 +137,7 @@ export function QuestionFormModal({
   const [previewMode, setPreviewMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { notify, notifyError } = useGlobalNotification();
 
   const isChoice =
     questionType === "SINGLE_CHOICE" ||
@@ -211,8 +215,36 @@ export function QuestionFormModal({
       const data = await res.json();
       if (!res.ok) {
         const detailMsg = data.details?.[0]?.message;
-        setError(detailMsg ?? data.error ?? "Không thể lưu câu hỏi.");
+        const errMsg = detailMsg ?? data.error ?? "Không thể lưu câu hỏi.";
+        setError(errMsg);
+        notifyError({
+          title: editingQuestion
+            ? "Không thể cập nhật câu hỏi"
+            : "Không thể thêm câu hỏi",
+          message: errMsg,
+          nextStepText:
+            "Nội dung bạn đã soạn vẫn được giữ nguyên trên biểu mẫu để chỉnh sửa lại.",
+        });
       } else {
+        const deptName = classes.find((c) => c.id === departmentId)?.name;
+        const clsName = classes.find((c) => c.id === classId)?.name;
+        const subName = subjects.find((s) => s.id === subjectId)?.name;
+        const topName = topics.find((t) => t.id === topicId)?.name;
+        const savedCode =
+          data.question?.code ?? editingQuestion?.code ?? "";
+
+        notify(
+          buildQuestionCreatedNotification({
+            isEdit: Boolean(editingQuestion),
+            questionText: stemHtml,
+            questionCode: savedCode,
+            departmentName: deptName,
+            className: clsName,
+            subjectName: subName,
+            topicName: topName,
+            submittedForApproval: submitImmediately,
+          })
+        );
         onSaved();
       }
     } finally {
@@ -232,8 +264,8 @@ export function QuestionFormModal({
             </h2>
             <p className="text-xs text-slate-500">
               {editingQuestion?.status === "APPROVED"
-                ? "Câu hỏi đã duyệt: chỉnh sửa sẽ tạo phiên bản mới chuyển chờ duyệt QL-01, không ghi đè bản đã duyệt."
-                : "Câu hỏi mới chỉ vào danh sách đề xuất / hàng chờ duyệt QL-01, không vào thẳng ngân hàng chính thức."}
+                ? "Câu hỏi đã duyệt: chỉnh sửa sẽ tạo phiên bản mới chuyển chờ duyệt, không ghi đè bản đã duyệt."
+                : "Câu hỏi mới chỉ vào danh sách đề xuất / hàng chờ duyệt, không vào thẳng ngân hàng chính thức."}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -427,6 +459,7 @@ export function QuestionFormModal({
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
                     Chủ đề (dùng cho Ma trận đề thi)
+                    <FieldTooltip text="Chọn chủ đề thuộc lớp đã chọn để hệ thống đối chiếu đúng khi tạo ma trận đề thi." />
                   </label>
                   <select
                     value={topicId}
@@ -473,6 +506,7 @@ export function QuestionFormModal({
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
                     Loại câu hỏi (9 loại)
+                    <FieldTooltip text="Chọn đúng định dạng câu hỏi (trắc nghiệm 1 đáp án, nhiều đáp án, đúng/sai, tự luận...)." />
                   </label>
                   <select
                     value={questionType}
@@ -495,6 +529,7 @@ export function QuestionFormModal({
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-700">
                       Mức độ khó
+                      <FieldTooltip text="Phân loại theo 4 mức nhận thức (Nhận biết, Thông hiểu, Vận dụng, Vận dụng cao) phục vụ ma trận đề." />
                     </label>
                     <select
                       value={difficulty}
@@ -751,8 +786,8 @@ export function QuestionFormModal({
             {saving
               ? "Đang xử lý..."
               : editingQuestion?.status === "APPROVED"
-                ? "Tạo phiên bản mới & Gửi duyệt QL-01"
-                : "Lưu & Gửi phê duyệt QL-01"}
+                ? "Tạo phiên bản mới & Gửi duyệt"
+                : "Lưu & Gửi phê duyệt"}
           </Button>
         </div>
       </div>

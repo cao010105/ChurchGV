@@ -55,7 +55,7 @@ describe("Phase 6 – Safe AI Assistant, Reports & 29-Table Backup", () => {
     });
     expect(assist.improvedStem.endsWith("?")).toBe(true);
     expect(assist.suggestedDifficulty).toBe("UNDERSTAND");
-    expect(assist.disclaimer).toContain("QL-01");
+    expect(assist.disclaimer).toContain("quy trình phê duyệt");
 
     const review = await ai.reviewQuestion(teacher, {
       stem: "Có bao nhiêu Bí tích trong Giáo hội Công giáo?",
@@ -95,7 +95,7 @@ describe("Phase 6 – Safe AI Assistant, Reports & 29-Table Backup", () => {
     );
 
     const archive = await backupService.createFullBackup(admin);
-    expect(archive.sheetCount).toBe(41);
+    expect(archive.sheetCount).toBe(43);
     expect(backupService.verifyArchiveIntegrity(archive).valid).toBe(true);
 
     // Tampered archive fails SHA-256 checksum check

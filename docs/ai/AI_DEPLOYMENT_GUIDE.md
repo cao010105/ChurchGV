@@ -31,3 +31,4 @@ npm.cmd run sheets:init
 ## 4. Quy trình Rollback khẩn cấp
 - **Tắt tức thì không cần deploy lại code:** Trên Vercel → **Environment Variables** → đổi `ENABLE_AI_CENTER` thành `false` → **Redeploy** → toàn bộ AI Center tắt an toàn trong khi Ngân hàng câu hỏi & Đề thi vẫn vận hành 100%.
 - **Khôi phục dữ liệu:** Tải bản sao lưu 41 bảng định kỳ tại mục **Cài đặt → Sao lưu Toàn bộ Dữ liệu Hệ thống**.
+

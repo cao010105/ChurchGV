@@ -31,6 +31,10 @@ const ACTION_LABELS: Record<string, string> = {
   QUESTION_SUBMIT: "Gửi duyệt câu hỏi",
   QUESTION_APPROVE_STEP1: "Phê duyệt bước 1",
   QUESTION_APPROVE_FINAL: "Phê duyệt chính thức",
+  QUESTION_ESCALATE_TO_PRIEST: "Chuyển câu hỏi lên Cha phê duyệt",
+  APPROVAL_NO_RECIPIENT_WARNING: "Cảnh báo chưa có người nhận thông báo duyệt",
+  EMAIL_NOTIFICATION_RETRY: "Gửi lại email thông báo phê duyệt",
+  EMAIL_CONFIG_UPDATE: "Cập nhật cấu hình Email thông báo",
   QUESTION_REJECT: "Từ chối câu hỏi",
   QUESTION_REQUEST_REVISION: "Yêu cầu chỉnh sửa",
   QUESTION_ARCHIVE: "Lưu trữ câu hỏi",
@@ -63,6 +67,8 @@ const ENTITY_LABELS: Record<string, string> = {
   Exam: "Đề thi",
   AI: "Trợ lý AI",
   SystemBackup: "Sao lưu hệ thống",
+  ApprovalNotification: "Thông báo Email phê duyệt",
+  SystemSettings: "Cài đặt hệ thống",
 };
 
 const ROLE_LABELS: Record<string, string> = {

@@ -13,6 +13,7 @@ import type {
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
 import { filterLessonsByClass, filterTopicsByClass } from "@/lib/curriculum-filters";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -115,6 +116,7 @@ export function QuestionIntelligencePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const { notifySuccess, notifyError, confirm } = useGlobalNotification();
 
   const filteredLessons = filterLessonsByClass(lessons, classId, subjectId);
   const filteredTopics = filterTopicsByClass(
@@ -174,11 +176,13 @@ export function QuestionIntelligencePanel({
       setError("Vui lòng chọn ít nhất 1 câu hỏi để lưu bản nháp.");
       return;
     }
-    if (
-      !window.confirm(
-        `Lưu ${chosen.length} câu hỏi này vào Ngân hàng câu hỏi ở trạng thái Bản nháp (chưa phê duyệt QL-01)?`
-      )
-    ) {
+    const ok = await confirm({
+      title: "Lưu câu hỏi vào Ngân hàng câu hỏi?",
+      message: `Lưu ${chosen.length} câu hỏi này ở trạng thái Bản nháp (chưa phê duyệt)?`,
+      confirmLabel: "Lưu Bản nháp",
+      cancelLabel: "Hủy",
+    });
+    if (!ok) {
       return;
     }
     setError(null);
@@ -200,11 +204,21 @@ export function QuestionIntelligencePanel({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Không thể lưu bản nháp câu hỏi.");
+        const msg = data.error ?? "Không thể lưu bản nháp câu hỏi.";
+        setError(msg);
+        notifyError({ title: "Lưu bản nháp thất bại", message: msg });
       } else {
-        setSuccess(
-          `Đã lưu ${data.saved.savedCount} câu hỏi ở trạng thái Bản nháp. Vào mục "Câu hỏi của tôi" để rà soát và gửi phê duyệt QL-01.`
-        );
+        const msg = `Đã lưu ${data.saved.savedCount} câu hỏi ở trạng thái Bản nháp. Vào mục "Câu hỏi của tôi" để rà soát và gửi phê duyệt.`;
+        setSuccess(msg);
+        notifySuccess({
+          title: "Lưu câu hỏi bản nháp thành công!",
+          message: msg,
+          details: [
+            { label: "Số câu hỏi đã lưu", value: `${data.saved.savedCount} câu` },
+            { label: "Trạng thái", value: "Bản nháp (chờ giáo lý viên rà soát)" },
+          ],
+          actions: [{ label: "Mở Câu hỏi của tôi", href: "/my-questions" }],
+        });
         onActivityRecorded?.();
       }
     } finally {
@@ -356,7 +370,7 @@ export function QuestionIntelligencePanel({
               <CardDescription>
                 Chọn đúng Ngành → Lớp → Môn học và chủ đề thực tế trong hệ thống.
                 Mọi câu hỏi được lưu ở trạng thái Bản nháp để giáo lý viên rà
-                soát trước khi gửi duyệt QL-01.
+                soát trước khi gửi duyệt.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -638,7 +652,7 @@ export function QuestionIntelligencePanel({
               <CardTitle>Kiểm tra chất lượng câu hỏi trước khi gửi duyệt</CardTitle>
               <CardDescription>
                 Đánh giá theo 8 tiêu chí sư phạm &amp; giáo lý. Trạng thái đánh
-                giá AI chỉ mang tính hỗ trợ, không thay thế phê duyệt QL-01.
+                giá AI chỉ mang tính hỗ trợ, không thay thế phê duyệt.
               </CardDescription>
             </CardHeader>
             <CardContent>

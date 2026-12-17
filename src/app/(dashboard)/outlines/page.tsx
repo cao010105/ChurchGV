@@ -10,6 +10,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 
 export default async function OutlinesPage() {
   const actor = await getCurrentActor();
@@ -30,6 +32,8 @@ export default async function OutlinesPage() {
           thức cần ghi nhớ theo từng môn học &amp; chủ đề.
         </p>
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.outlines} />
 
       {subjects.length === 0 ? (
         <Card>

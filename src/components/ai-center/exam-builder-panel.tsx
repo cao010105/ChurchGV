@@ -7,6 +7,7 @@ import { DIFFICULTY_LABELS } from "@/lib/question-labels";
 import { formatQuestionTypeLabel } from "@/lib/ui/labels";
 import type { ProposeBlueprintOutput } from "@/modules/ai-core/agents/exam-builder-agent";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,6 +68,7 @@ export function ExamBuilderPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const { notifySuccess, notifyError, confirm } = useGlobalNotification();
 
   async function handlePropose(saveAsDraft: boolean) {
     setError(null);
@@ -120,11 +122,13 @@ export function ExamBuilderPanel({
       setError("Vui lòng nhập Tên đề thi trước khi tạo đề.");
       return;
     }
-    if (
-      !window.confirm(
-        `Tạo đề thi "${title.trim()}" gồm ${variantCount} mã đề độc lập từ kho câu hỏi đã phê duyệt?`
-      )
-    ) {
+    const ok = await confirm({
+      title: "Xác nhận tạo đề thi chính thức?",
+      message: `Tạo đề thi "${title.trim()}" gồm ${variantCount} mã đề độc lập từ kho câu hỏi đã phê duyệt?`,
+      confirmLabel: "Tạo đề thi",
+      cancelLabel: "Hủy",
+    });
+    if (!ok) {
       return;
     }
     setBusy(true);
@@ -147,12 +151,28 @@ export function ExamBuilderPanel({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Không thể tạo đề thi từ kho đã phê duyệt.");
+        const msg =
+          data.error ?? "Không thể tạo đề thi từ kho đã phê duyệt.";
+        setError(msg);
+        notifyError({ title: "Tạo đề thi thất bại", message: msg });
       } else {
         setBuilt(data.result);
-        setSuccess(
-          `Đã tạo thành công đề thi "${data.result.exam.title}" gồm ${data.result.equivalenceReport.length} mã đề độc lập!`
-        );
+        const msg = `Đã tạo thành công đề thi "${data.result.exam.title}" gồm ${data.result.equivalenceReport.length} mã đề độc lập!`;
+        setSuccess(msg);
+        notifySuccess({
+          title: "Tạo đề thi thành công!",
+          message: msg,
+          details: [
+            { label: "Tên đề thi", value: data.result.exam.title },
+            { label: "Số mã đề", value: `${data.result.equivalenceReport.length} mã đề` },
+          ],
+          actions: [
+            {
+              label: "Mở Biên tập & In đề",
+              href: `/exams/${data.result.exam.id}/editor`,
+            },
+          ],
+        });
         onActivityRecorded?.();
       }
     } finally {

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import type { ApprovalQueueItem } from "@/lib/services/approval-service";
 import type { ClassRecord } from "@/types/domain";
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
@@ -8,6 +9,10 @@ import { formatContentGroupLabel } from "@/lib/ui/labels";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
+import { buildEscalationNotification } from "@/components/notifications/notification-queue";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import {
   Card,
   CardContent,
@@ -15,7 +20,40 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { CheckCircle2, XCircle, RotateCw, ShieldAlert } from "lucide-react";
+import {
+  ArrowUpRight,
+  CheckCircle2,
+  Mail,
+  RotateCw,
+  ShieldAlert,
+  X,
+  XCircle,
+} from "lucide-react";
+
+const SUGGESTED_ESCALATION_REASONS = [
+  "Câu hỏi khó, cần thẩm định chuyên môn.",
+  "Nội dung liên quan đến giáo lý, thần học hoặc Kinh Thánh.",
+  "Cần Cha xem xét để bảo đảm tính chính xác.",
+  "Huynh trưởng bận, chưa thể xử lý.",
+  "Lý do khác",
+];
+
+function formatEmailStatusVi(status: string): {
+  label: string;
+  variant: "success" | "warning" | "danger" | "muted";
+} {
+  switch (status) {
+    case "SENT":
+      return { label: "Đã gửi email", variant: "success" };
+    case "FAILED":
+      return { label: "Gửi email thất bại", variant: "danger" };
+    case "SENDING":
+    case "RETRYING":
+      return { label: "Đang gửi email", variant: "warning" };
+    default:
+      return { label: "Chờ gửi email", variant: "muted" };
+  }
+}
 
 interface ApprovalCenterProps {
   initialStats: {
@@ -27,17 +65,24 @@ interface ApprovalCenterProps {
   };
   initialQueue: ApprovalQueueItem[];
   classes?: ClassRecord[];
+  initialSelectedId?: string;
+  canAccessPriestView?: boolean;
 }
 
 export function ApprovalCenter({
   initialStats,
   initialQueue,
   classes = [],
+  initialSelectedId,
+  canAccessPriestView = false,
 }: ApprovalCenterProps) {
   const [stats, setStats] = useState(initialStats);
   const [queue, setQueue] = useState<ApprovalQueueItem[]>(initialQueue);
   const [selectedId, setSelectedId] = useState<string>(
-    initialQueue[0]?.submission.id ?? ""
+    (initialSelectedId &&
+    initialQueue.some((i) => i.submission.id === initialSelectedId)
+      ? initialSelectedId
+      : initialQueue[0]?.submission.id) ?? ""
   );
   const [stepFilter, setStepFilter] = useState<"ALL" | "STEP1" | "STEP2">("ALL");
   const [filterDeptId, setFilterDeptId] = useState("");
@@ -46,6 +91,12 @@ export function ApprovalCenter({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  // Escalate to Priest modal state
+  const [escalateOpen, setEscalateOpen] = useState(false);
+  const [escalateReason, setEscalateReason] = useState("");
+  const [escalating, setEscalating] = useState(false);
+  const { notify, notifySuccess, notifyError } = useGlobalNotification();
 
   const classById = new Map(classes.map((c) => [c.id, c]));
 
@@ -96,21 +147,55 @@ export function ApprovalCenter({
       );
       const data = await res.json();
       if (!res.ok) {
-        setError(data.details?.[0]?.message ?? data.error ?? "Xử lý thất bại.");
+        const msg =
+          data.details?.[0]?.message ?? data.error ?? "Xử lý thất bại.";
+        setError(msg);
+        notifyError({ title: "Không thể xử lý phê duyệt", message: msg });
       } else {
         setReason("");
         if (action === "APPROVE") {
-          setSuccess(
-            data.finalApproved
-              ? `Đã phê duyệt câu hỏi ${selected.question.code} vào Ngân hàng chính thức.`
-              : `Đã duyệt Bước 1 cho câu hỏi ${selected.question.code}. Đang chuyển Cha phê duyệt Bước 2.`
-          );
+          const msg = data.finalApproved
+            ? `Đã phê duyệt câu hỏi ${selected.question.code} vào Ngân hàng chính thức.`
+            : `Đã duyệt Bước 1 cho câu hỏi ${selected.question.code}. Đang chuyển Cha phê duyệt Bước 2.`;
+          setSuccess(msg);
+          notifySuccess({
+            title: data.finalApproved
+              ? "Phê duyệt chính thức thành công!"
+              : "Đã phê duyệt Bước 1!",
+            message: msg,
+            details: [
+              { label: "Mã câu hỏi", value: selected.question.code },
+              { label: "Lớp / Môn", value: `${selected.class_name} • ${selected.subject_name}` },
+              { label: "Người gửi", value: selected.submitter_name },
+            ],
+            statusText: data.finalApproved
+              ? "Câu hỏi đã vào Ngân hàng chính thức và có thể dùng để tạo đề thi."
+              : "Câu hỏi đã chuyển lên bước phê duyệt bổ sung của Cha.",
+          });
         } else if (action === "REQUEST_REVISION") {
-          setSuccess(
-            `Đã yêu cầu chỉnh sửa cho câu hỏi ${selected.question.code}.`
-          );
+          const msg = `Đã yêu cầu chỉnh sửa cho câu hỏi ${selected.question.code}.`;
+          setSuccess(msg);
+          notifySuccess({
+            title: "Đã gửi yêu cầu chỉnh sửa!",
+            message: msg,
+            details: [
+              { label: "Mã câu hỏi", value: selected.question.code },
+              { label: "Nội dung góp ý", value: reason.trim() },
+            ],
+            statusText: "Giáo lý viên đã được thông báo để chỉnh sửa và gửi lại.",
+          });
         } else {
-          setSuccess(`Đã từ chối câu hỏi ${selected.question.code}.`);
+          const msg = `Đã từ chối câu hỏi ${selected.question.code}.`;
+          setSuccess(msg);
+          notifySuccess({
+            title: "Đã từ chối câu hỏi",
+            message: msg,
+            details: [
+              { label: "Mã câu hỏi", value: selected.question.code },
+              { label: "Lý do từ chối", value: reason.trim() },
+            ],
+            statusText: "Kết quả từ chối đã được lưu vào lịch sử phê duyệt.",
+          });
         }
         await refresh();
       }
@@ -119,18 +204,78 @@ export function ApprovalCenter({
     }
   }
 
+  async function handleEscalateToPriest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    setError(null);
+    setSuccess(null);
+    if (escalateReason.trim().length < 5) {
+      setError("Vui lòng nhập lý do chuyển lên Cha (tối thiểu 5 ký tự).");
+      return;
+    }
+    setEscalating(true);
+    try {
+      const res = await fetch(
+        `/api/approvals/${selected.submission.id}/escalate`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: escalateReason.trim() }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        const msg =
+          data.details?.[0]?.message ??
+          data.error ??
+          "Không thể chuyển yêu cầu lên Cha.";
+        setError(msg);
+        notifyError({ title: "Chuyển cấp thất bại", message: msg });
+      } else {
+        const savedReason = escalateReason.trim();
+        setEscalateOpen(false);
+        setEscalateReason("");
+        setSuccess(
+          `Đã chuyển câu hỏi ${selected.question.code} lên Cha – Phê duyệt cấp cao.`
+        );
+        notify(
+          buildEscalationNotification({
+            questionCode: selected.question.code,
+            reason: savedReason,
+            notifications: data.notifications,
+          })
+        );
+        await refresh();
+      }
+    } finally {
+      setEscalating(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Trung tâm Phê duyệt Câu hỏi (QL-01)
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Mọi câu hỏi đều phải qua kiểm duyệt trước khi sử dụng trong đề thi
-          chính thức. Câu hỏi Giáo lý / Kinh Thánh / Thần học có bước duyệt bổ
-          sung từ Cha.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Trung tâm Phê duyệt Câu hỏi
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Mọi câu hỏi đều phải qua kiểm duyệt trước khi sử dụng trong đề thi
+            chính thức. Câu hỏi Giáo lý / Kinh Thánh / Thần học có bước duyệt bổ
+            sung từ Cha.
+          </p>
+        </div>
+        {canAccessPriestView && (
+          <Link href="/approvals/escalated">
+            <Button variant="outline" size="sm">
+              <ArrowUpRight className="h-4 w-4" />
+              Trang Phê duyệt Cấp cao (Cha)
+            </Button>
+          </Link>
+        )}
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.approvals} />
 
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -366,6 +511,52 @@ export function ApprovalCenter({
                   </div>
                 )}
 
+                {/* Trạng thái gửi Email thông báo */}
+                {selected.notifications.length > 0 && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs space-y-1.5">
+                    <div className="flex items-center gap-1.5 font-semibold text-slate-700">
+                      <Mail className="h-3.5 w-3.5" />
+                      Trạng thái thông báo Email ({selected.notifications.length})
+                    </div>
+                    {selected.notifications.slice(0, 4).map((n) => {
+                      const st = formatEmailStatusVi(n.status);
+                      return (
+                        <div
+                          key={n.id}
+                          className="flex flex-wrap items-center justify-between gap-2 text-slate-600"
+                        >
+                          <span className="truncate">
+                            {n.recipient_email || "Cảnh báo chưa có người nhận"}
+                          </span>
+                          <Badge variant={st.variant}>{st.label}</Badge>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Lịch sử chuyển cấp lên Cha */}
+                {selected.escalations.length > 0 && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-1.5">
+                    <div className="font-semibold text-amber-900">
+                      Lịch sử chuyển cấp lên Cha ({selected.escalations.length})
+                    </div>
+                    {selected.escalations.map((esc) => (
+                      <div key={esc.id} className="text-amber-900">
+                        <div>
+                          <strong>{esc.from_approver_name}</strong> chuyển lên Cha •{" "}
+                          <span>
+                            {new Date(esc.created_at).toLocaleString("vi-VN")}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-amber-800">
+                          Lý do: {esc.reason}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {!selected.can_actor_review ? (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                     <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -414,6 +605,21 @@ export function ApprovalCenter({
                         <XCircle className="h-4 w-4" />
                         Từ chối
                       </Button>
+                      {selected.can_actor_escalate && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={submitting}
+                          className="border-amber-400 text-amber-800 hover:bg-amber-50"
+                          onClick={() => {
+                            setEscalateReason("");
+                            setEscalateOpen(true);
+                          }}
+                        >
+                          <ArrowUpRight className="h-4 w-4" />
+                          Chuyển lên Cha – Phê duyệt cấp cao
+                        </Button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -422,6 +628,87 @@ export function ApprovalCenter({
           )}
         </Card>
       </div>
+
+      {/* Modal Chuyển lên Cha */}
+      {escalateOpen && selected && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Chuyển lên Cha – Phê duyệt cấp cao
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Câu hỏi {selected.question.code} • Chuyển cấp không phải là phê
+                  duyệt; Cha sẽ nhận email và thẩm định trực tiếp.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEscalateOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEscalateToPriest} className="mt-4 space-y-4">
+              <div>
+                <div className="mb-1.5 text-xs font-medium text-slate-700">
+                  Chọn nhanh lý do gợi ý:
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {SUGGESTED_ESCALATION_REASONS.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() =>
+                        setEscalateReason(
+                          item === "Lý do khác" ? "" : item
+                        )
+                      }
+                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 hover:border-amber-400 hover:bg-amber-50 cursor-pointer"
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Lý do chuyển lên Cha *
+                </label>
+                <textarea
+                  rows={3}
+                  value={escalateReason}
+                  onChange={(e) => setEscalateReason(e.target.value)}
+                  placeholder="Nhập rõ lý do cần Cha xem xét thẩm định..."
+                  required
+                  className="w-full rounded-lg border border-slate-300 p-2.5 text-sm"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEscalateOpen(false)}
+                >
+                  Hủy
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={escalating}
+                  className="bg-amber-600 hover:bg-amber-700"
+                >
+                  {escalating ? "Đang chuyển..." : "Xác nhận chuyển lên Cha"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

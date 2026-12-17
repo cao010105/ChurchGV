@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/card";
 import { Eye, FilePlus2, X, CheckCircle2 } from "lucide-react";
 import { formatSelectionModeLabel } from "@/lib/ui/labels";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 
 export function ExamListView({
   initialExams,
@@ -69,6 +71,8 @@ export function ExamListView({
           </Link>
         )}
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.exams} />
 
       <Card>
         <CardHeader>

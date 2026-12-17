@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro, Inter } from "next/font/google";
+import { GlobalNotificationProvider } from "@/components/notifications/global-notification-provider";
 import "./globals.css";
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
       ? process.env.NEXT_PUBLIC_APP_NAME
       : "CHURCH GV",
   description:
-    "Hệ thống quản lý ngân hàng câu hỏi, quy trình phê duyệt QL-01 và tạo đề thi dành cho nhà thờ.",
+    "Hệ thống quản lý ngân hàng câu hỏi, quy trình phê duyệt và tạo đề thi dành cho nhà thờ.",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -48,7 +49,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] antialiased"
       >
-        {children}
+        <GlobalNotificationProvider>{children}</GlobalNotificationProvider>
       </body>
     </html>
   );

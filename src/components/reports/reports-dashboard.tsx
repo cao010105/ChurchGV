@@ -5,6 +5,8 @@ import type { SystemReportBundle } from "@/modules/reports/application/report-se
 import { DIFFICULTY_LABELS } from "@/lib/question-labels";
 import { formatDifficultyLabel } from "@/lib/ui/labels";
 import { Button } from "@/components/ui/button";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -61,7 +63,7 @@ export function ReportsDashboard({
             Báo cáo &amp; Trợ lý AI Phân tích
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Thống kê toàn diện 8 nhóm chỉ số ngân hàng câu hỏi, tiến độ QL-01,
+            Thống kê toàn diện 8 nhóm chỉ số ngân hàng câu hỏi, tiến độ phê duyệt,
             đề thi và hỗ trợ AI phân tích đề cương (AI không tự duyệt hay ghi
             vào ngân hàng chính thức).
           </p>
@@ -76,6 +78,8 @@ export function ReportsDashboard({
           </a>
         )}
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.reports} />
 
       {/* Top KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -93,7 +97,7 @@ export function ReportsDashboard({
         <Card>
           <CardContent className="pt-5">
             <div className="text-xs uppercase text-slate-500">
-              Tiến độ QL-01
+              Tiến độ phê duyệt
             </div>
             <div className="mt-1 text-2xl font-bold text-amber-700">
               {report.approvalProgress.pendingStep1 +

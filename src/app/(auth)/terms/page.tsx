@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 
 export default function TermsPage() {
   return (
@@ -7,7 +7,7 @@ export default function TermsPage() {
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-slate-700">
         <p>
           Người dùng cam kết đóng góp câu hỏi chính xác, tôn trọng quy trình phê
-          duyệt QL-01 và chỉ sử dụng câu hỏi đã được phê duyệt cho các kỳ thi
+          duyệt và chỉ sử dụng câu hỏi đã được phê duyệt cho các kỳ thi
           chính thức của nhà thờ.
         </p>
         <p>

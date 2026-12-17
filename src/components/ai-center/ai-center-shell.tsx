@@ -22,6 +22,8 @@ import { ExamBuilderPanel } from "./exam-builder-panel";
 import { AnalyticsLearningPanel } from "./analytics-learning-panel";
 import type { AiDocumentRecord } from "@/modules/ai-core/domain/types";
 import { PageHeader } from "@/components/ui/page-header";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { StatCard } from "@/components/ui/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -300,7 +302,7 @@ export function AiCenterShell({
     <div className="space-y-6">
       <PageHeader
         title="Trung tâm Trí tuệ Nhân tạo"
-        description="Hệ thống trợ lý AI chuyên biệt cho Ban Giáo Lý — hỗ trợ soạn thảo, rà soát và tra cứu, luôn tuân thủ nghiêm ngặt quy trình phê duyệt QL-01."
+        description="Hệ thống trợ lý AI chuyên biệt cho Ban Giáo Lý — hỗ trợ soạn thảo, rà soát và tra cứu, luôn tuân thủ nghiêm ngặt quy trình phê duyệt."
         actions={
           <Badge variant={dashboard.providerConfigured ? "success" : "warning"}>
             {dashboard.providerConfigured
@@ -310,11 +312,13 @@ export function AiCenterShell({
         }
       />
 
+      <GuidePanel {...PAGE_GUIDES.aiCenter} />
+
       {/* Governance Notice */}
       <div className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-primary)]/20 bg-[var(--color-primary-soft)]/50 p-4 text-xs text-[var(--color-text-primary)]">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]" />
         <p className="leading-relaxed">
-          <strong>Nguyên tắc kiểm soát QL-01:</strong> Trợ lý AI chỉ đóng vai trò
+          <strong>Nguyên tắc kiểm soát phê duyệt:</strong> Trợ lý AI chỉ đóng vai trò
           hỗ trợ gợi ý và lưu bản nháp. AI <strong>tuyệt đối không</strong> tự
           phê duyệt câu hỏi chính thức, không sửa dữ liệu đã duyệt và không thay
           thế thẩm quyền kiểm duyệt giáo lý của Cha và Ban Giáo Lý.
@@ -705,7 +709,7 @@ export function AiCenterShell({
                     rows={3}
                     value={systemInstruction}
                     onChange={(e) => setSystemInstruction(e.target.value)}
-                    placeholder="Quy tắc bất biến về vai trò, bảo mật và tuân thủ QL-01..."
+                    placeholder="Quy tắc bất biến về vai trò, bảo mật và tuân thủ quy trình phê duyệt..."
                     required
                     className="w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-sm"
                   />

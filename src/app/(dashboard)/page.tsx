@@ -25,6 +25,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { StatCard } from "@/components/ui/stat-card";
 import {
   Database,
@@ -97,6 +99,8 @@ export default async function DashboardOverviewPage() {
         }
       />
 
+      <GuidePanel {...PAGE_GUIDES.dashboard} />
+
       {/* 6 Real KPI StatCards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
@@ -114,7 +118,7 @@ export default async function DashboardOverviewPage() {
           tone="success"
         />
         <StatCard
-          label="Chờ duyệt QL-01"
+          label="Chờ duyệt"
           value={pendingCount}
           subtext="Đang trong hàng chờ"
           icon={<Clock className="h-5 w-5" />}
@@ -149,7 +153,7 @@ export default async function DashboardOverviewPage() {
           <CardHeader>
             <CardTitle>Thao tác nhanh theo quyền</CardTitle>
             <CardDescription>
-              Luồng chuẩn: Ngân hàng câu hỏi → Phê duyệt QL-01 → Ma trận → Tạo &amp; Xuất đề thi.
+              Luồng chuẩn: Ngân hàng câu hỏi → Phê duyệt → Ma trận → Tạo &amp; Xuất đề thi.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2.5 text-sm">
@@ -182,7 +186,7 @@ export default async function DashboardOverviewPage() {
                   <CheckSquare className="h-4 w-4 text-[var(--color-warning)]" />
                   <div>
                     <div className="font-medium text-[var(--color-text-primary)]">
-                      Trung tâm Phê duyệt QL-01
+                      Trung tâm Phê duyệt
                     </div>
                     <div className="text-xs text-[var(--color-text-secondary)]">
                       Phân cấp duyệt 1 cấp &amp; duyệt 2 cấp của Cha

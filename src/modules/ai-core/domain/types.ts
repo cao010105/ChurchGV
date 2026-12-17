@@ -1,4 +1,4 @@
-export type AiAgentCode =
+﻿export type AiAgentCode =
   | "QUESTION_CREATOR"
   | "QUESTION_REVIEWER"
   | "DUPLICATE_CLASSIFIER"
@@ -51,7 +51,7 @@ export const AI_AGENTS_CATALOG: readonly AiAgentMeta[] = [
   {
     code: "QUESTION_REVIEWER",
     name: "Trợ lý Kiểm tra Câu hỏi",
-    description: "Đánh giá 8 tiêu chí chất lượng câu hỏi trước khi gửi phê duyệt QL-01.",
+    description: "Đánh giá 8 tiêu chí chất lượng câu hỏi trước khi gửi phê duyệt.",
     phase: 2,
     ready: true,
   },

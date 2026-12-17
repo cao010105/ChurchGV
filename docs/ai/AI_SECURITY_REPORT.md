@@ -20,3 +20,4 @@
 | 9 | **Giới hạn chi phí & Quota** | `AiCostManager` kiểm tra hạn mức chi phí ngày/tháng (USD) và giới hạn lượt/người dùng/ngày trước mọi lệnh gọi LLM. | Đạt |
 | 10 | **Kiểm soát tệp tải lên** | `AiDocumentReaderAgent` giới hạn tệp ≤ 10MB, kiểm tra nội dung trích xuất hợp lệ và giữ tài liệu mới ở trạng thái `PENDING`. | Đạt |
 | 11 | **Công tắc tắt khẩn cấp (Kill-Switch)** | Đặt `ENABLE_AI_CENTER="false"` trên Vercel để vô hiệu hóa toàn bộ AI Center tức thì mà không ảnh hưởng hệ thống cốt lõi. | Đạt |
+

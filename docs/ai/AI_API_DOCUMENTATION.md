@@ -52,3 +52,4 @@
 
 ## 6. Legacy Compatibility
 - `POST /api/ai/assist` — Giữ nguyên hoạt động cho khung phân tích đề cương ở trang Báo cáo (`/reports`).
+

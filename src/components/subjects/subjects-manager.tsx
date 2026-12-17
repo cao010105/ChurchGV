@@ -11,6 +11,9 @@ import { safeJsonParse } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import {
   Card,
   CardContent,
@@ -50,6 +53,7 @@ export function SubjectsManager({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const { notifySuccess, notifyError } = useGlobalNotification();
 
   const classMap = new Map(classes.map((c) => [c.id, c]));
 
@@ -86,13 +90,28 @@ export function SubjectsManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Không thể tạo môn học.");
+        const msg = data.error ?? "Không thể tạo môn học.";
+        setError(msg);
+        notifyError({
+          title: "Không thể thêm môn học",
+          message: msg,
+          nextStepText: "Dữ liệu bạn nhập vẫn được giữ nguyên để chỉnh sửa.",
+        });
       } else {
         setCode("");
         setName("");
         setDescription("");
         setSelectedClassIds([]);
         setSuccess(`Đã tạo môn học "${data.subject.name}".`);
+        notifySuccess({
+          title: "Thêm môn học thành công!",
+          message: `Đã thêm môn học "${data.subject.name}" vào hệ thống.`,
+          details: [
+            { label: "Tên môn học", value: data.subject.name },
+            { label: "Mã môn", value: data.subject.code },
+          ],
+          statusText: "Môn học đã sẵn sàng để gán vào Bài học, Chủ đề và Ngân hàng câu hỏi.",
+        });
         await refresh();
       }
     } finally {
@@ -117,9 +136,11 @@ export function SubjectsManager({
         <h1 className="text-2xl font-bold text-slate-900">Quản lý Môn học</h1>
         <p className="mt-1 text-sm text-slate-600">
           Khai báo môn học, liên kết với Ngành/Lớp áp dụng và xác định nhóm nội
-          dung cho quy trình phê duyệt QL-01.
+          dung cho quy trình phê duyệt.
         </p>
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.subjects} />
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
@@ -141,7 +162,7 @@ export function SubjectsManager({
             </CardTitle>
             <CardDescription>
               Môn thuộc nhóm Giáo lý, Kinh Thánh hoặc Thần học sẽ tự động áp
-              dụng bước phê duyệt bổ sung từ Cha trong QL-01.
+              dụng bước phê duyệt bổ sung từ Cha trong quy trình phê duyệt.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -171,7 +192,7 @@ export function SubjectsManager({
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Nhóm nội dung (QL-01)
+                    Nhóm nội dung
                   </label>
                   <select
                     value={contentGroup}

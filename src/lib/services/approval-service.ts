@@ -1,10 +1,23 @@
 import { logAudit } from "@/lib/audit/logger";
-import { classesRepo, rbacRepo, subjectsRepo, usersRepo } from "@/lib/db/repositories";
+import { classesRepo, subjectsRepo, usersRepo } from "@/lib/db/repositories";
 import {
   approvalsRepo,
   notificationsRepo,
   questionsRepo,
 } from "@/lib/db/question-repositories";
+import {
+  approvalEscalationsRepo,
+  approvalNotificationsRepo,
+} from "@/modules/notifications/infrastructure/notification-repositories";
+import type {
+  ApprovalEscalationRecord,
+  ApprovalNotificationRecord,
+} from "@/modules/notifications/domain/types";
+import {
+  dispatchPriestEscalationEmails,
+  dispatchSeniorLeaderPendingEmails,
+} from "@/modules/notifications/application/escalation-service";
+import { dispatchTeacherApprovalResultEmail } from "@/modules/notifications/application/teacher-result-email-service";
 import {
   assertNotSelfApproval,
   assertPermission,
@@ -34,6 +47,9 @@ export interface ApprovalQueueItem {
   submitter_name: string;
   can_actor_review: boolean;
   cannot_review_reason?: string;
+  can_actor_escalate: boolean;
+  escalations: Array<ApprovalEscalationRecord & { from_approver_name: string }>;
+  notifications: ApprovalNotificationRecord[];
 }
 
 async function resolvePolicyForQuestion(
@@ -45,28 +61,8 @@ async function resolvePolicyForQuestion(
   return exact ?? policies.find((p) => p.content_group === "GENERAL") ?? null;
 }
 
-async function notifyRoleUsers(
-  roleCodes: RoleCode[],
-  payload: { type: string; title: string; message: string; link_url: string }
-) {
-  const rbac = await rbacRepo.loadRbacSnapshot();
-  const targetRoleIds = new Set(
-    rbac.roles.filter((r) => roleCodes.includes(r.code)).map((r) => r.id)
-  );
-  const userIds = Array.from(
-    new Set(
-      rbac.userRoles
-        .filter((ur) => targetRoleIds.has(ur.role_id))
-        .map((ur) => ur.user_id)
-    )
-  );
-  await notificationsRepo.createMany(
-    userIds.map((uid) => ({ user_id: uid, ...payload }))
-  );
-}
-
 /**
- * QL-01 Step 2-4: Submits a question's current version for approval.
+ * Step 2-4: Submits a question's current version for approval.
  * Preserves any existing approved_version_id on the question until the new version is approved.
  */
 export async function submitQuestionForApproval(
@@ -133,15 +129,15 @@ export async function submitQuestionForApproval(
     },
   });
 
-  const step1Roles = safeJsonParse<RoleCode[]>(
-    policy?.step1_role_codes_json,
-    ["SENIOR_LEADER_APPROVER", "EDUCATION_ADMIN", "PRIEST_APPROVER"]
-  );
-  await notifyRoleUsers(step1Roles, {
-    type: "SUBMISSION_PENDING",
-    title: `Câu hỏi mới chờ duyệt (${question.code})`,
-    message: `${active.user.full_name} vừa gửi câu hỏi ${question.code} chờ phê duyệt QL-01.`,
-    link_url: "/approvals",
+  await dispatchSeniorLeaderPendingEmails({
+    submission,
+    question,
+    version,
+    submitter: {
+      id: active.user.id,
+      fullName: active.user.full_name,
+      email: active.user.email,
+    },
   });
 
   return submission;
@@ -160,20 +156,20 @@ function evaluateReviewerEligibility(
   ) {
     return {
       allowed: false,
-      reason: "Không thể tự phê duyệt câu hỏi do chính mình tạo/gửi (QL-01).",
+      reason: "Không thể tự phê duyệt câu hỏi do chính mình tạo/gửi.",
     };
   }
 
   const isPriest = actor.roles.includes("PRIEST_APPROVER");
   const isSuperAdmin = actor.roles.includes("SUPER_ADMIN");
 
-  // Step 2 requires PRIEST_APPROVER (or SUPER_ADMIN)
-  if (submission.current_step === 2 && policy?.requires_priest_step2) {
+  // Step 2 (either 2-step Doctrine/Bible/Theology policy OR escalated from Step 1) requires PRIEST_APPROVER (or SUPER_ADMIN)
+  if (submission.current_step === 2) {
     if (!isPriest && !isSuperAdmin) {
       return {
         allowed: false,
         reason:
-          "Câu hỏi Giáo lý/Kinh Thánh/Thần học đang chờ bước phê duyệt bổ sung từ Cha.",
+          "Câu hỏi đang ở cấp phê duyệt cao nhất của Cha (Bước 2 / Chuyển cấp).",
       };
     }
     return { allowed: true };
@@ -227,13 +223,16 @@ function evaluateReviewerEligibility(
 export async function getApprovalCenterData(actor: ActorContext | null) {
   const active = assertPermission(actor, "approvals", "VIEW");
 
-  const [bank, policies, classes, subjects, users] = await Promise.all([
-    questionsRepo.loadBankSnapshot(),
-    approvalsRepo.listPolicies(),
-    classesRepo.list(),
-    subjectsRepo.list(),
-    usersRepo.list(),
-  ]);
+  const [bank, policies, classes, subjects, users, allEscalations, allNotifications] =
+    await Promise.all([
+      questionsRepo.loadBankSnapshot(),
+      approvalsRepo.listPolicies(),
+      classesRepo.list(),
+      subjectsRepo.list(),
+      usersRepo.list(),
+      approvalEscalationsRepo.list(),
+      approvalNotificationsRepo.listRecent(300),
+    ]);
 
   const questionMap = new Map(bank.questions.map((q) => [q.id, q]));
   const versionMap = new Map(bank.versions.map((v) => [v.id, v]));
@@ -276,6 +275,30 @@ export async function getApprovalCenterData(actor: ActorContext | null) {
       .filter((o) => o.question_version_id === v.id)
       .sort((a, b) => a.sort_order - b.sort_order);
 
+    const subEscalations = allEscalations
+      .filter((e) => e.submission_id === sub.id)
+      .map((e) => ({
+        ...e,
+        from_approver_name:
+          userMap.get(e.from_approver_id)?.full_name ?? e.from_approver_id,
+      }));
+    const hasOpenEscalation = subEscalations.some((e) => e.status === "OPEN");
+    const canEscalateRole =
+      active.roles.includes("SENIOR_LEADER_APPROVER") ||
+      active.roles.includes("EDUCATION_ADMIN") ||
+      active.roles.includes("SUPER_ADMIN");
+    const canActorEscalate =
+      eligibility.allowed &&
+      canEscalateRole &&
+      sub.status === "PENDING" &&
+      sub.current_step === 1 &&
+      !hasOpenEscalation &&
+      v.version_status !== "APPROVED";
+
+    const subNotifications = allNotifications.filter(
+      (n) => n.approval_request_id === sub.id
+    );
+
     queue.push({
       submission: sub,
       question: q,
@@ -287,6 +310,9 @@ export async function getApprovalCenterData(actor: ActorContext | null) {
       submitter_name: userMap.get(sub.submitted_by)?.full_name ?? sub.submitted_by,
       can_actor_review: eligibility.allowed,
       cannot_review_reason: eligibility.reason,
+      can_actor_escalate: canActorEscalate,
+      escalations: subEscalations,
+      notifications: subNotifications,
     });
   }
 
@@ -294,7 +320,7 @@ export async function getApprovalCenterData(actor: ActorContext | null) {
 }
 
 /**
- * QL-01 Step 6-8: Executes APPROVE, REJECT, or REQUEST_REVISION on a pending submission.
+ * Step 6-8: Executes APPROVE, REJECT, or REQUEST_REVISION on a pending submission.
  */
 export async function reviewSubmission(
   actor: ActorContext | null,
@@ -383,11 +409,24 @@ export async function reviewSubmission(
         changes: { submissionId: submission.id, versionId: version.id },
       });
 
-      await notifyRoleUsers(["PRIEST_APPROVER"], {
-        type: "SUBMISSION_PENDING",
-        title: `Cần Cha phê duyệt Bước 2 (${question.code})`,
-        message: `Câu hỏi ${question.code} (${question.content_group}) đã qua bước 1 và đang chờ Cha phê duyệt chính thức.`,
-        link_url: "/approvals",
+      const step1Options = await questionsRepo.listOptionsByVersion(version.id);
+      await dispatchPriestEscalationEmails({
+        submission: { ...submission, current_step: 2 },
+        question,
+        version,
+        options: step1Options,
+        escalationId: `step2_${submission.id}`,
+        escalationReason:
+          input.reason ||
+          "Đạt phê duyệt Bước 1 – Chuyển Cha phê duyệt chính thức Bước 2.",
+        escalator: {
+          id: active.user.id,
+          fullName: active.user.full_name,
+          email: active.user.email,
+        },
+        escalatedAt: nowIso(),
+        step1HistorySummary: `${active.user.full_name} đã phê duyệt Bước 1.`,
+        notificationType: "APPROVAL_STEP2_PRIEST",
       });
 
       return { finalApproved: false, statusAfter };
@@ -413,9 +452,13 @@ export async function reviewSubmission(
     await approvalsRepo.updateSubmission(submission.id, {
       status: "APPROVED",
     });
+    await approvalEscalationsRepo.resolveBySubmission(
+      submission.id,
+      active.user.id
+    );
     statusAfter = "APPROVED";
 
-    await approvalsRepo.appendApproval({
+    const finalApprovalRecord = await approvalsRepo.appendApproval({
       submission_id: submission.id,
       question_id: question.id,
       question_version_id: version.id,
@@ -448,6 +491,14 @@ export async function reviewSubmission(
       },
     ]);
 
+    await dispatchTeacherApprovalResultEmail({
+      approvalEvent: finalApprovalRecord,
+      submissionId: submission.id,
+      questionId: question.id,
+      reviewerId: active.user.id,
+      reviewerEmail: active.user.email,
+    });
+
     return { finalApproved: true, statusAfter };
   }
 
@@ -460,6 +511,10 @@ export async function reviewSubmission(
   await approvalsRepo.updateSubmission(submission.id, {
     status: targetStatus,
   });
+  await approvalEscalationsRepo.resolveBySubmission(
+    submission.id,
+    active.user.id
+  );
 
   // Preserve old approved_version_id if this was a revision of an already-approved question
   if (!question.approved_version_id) {
@@ -469,7 +524,7 @@ export async function reviewSubmission(
     });
   }
 
-  await approvalsRepo.appendApproval({
+  const rejectApprovalRecord = await approvalsRepo.appendApproval({
     submission_id: submission.id,
     question_id: question.id,
     question_version_id: version.id,
@@ -507,6 +562,14 @@ export async function reviewSubmission(
       link_url: "/my-questions",
     },
   ]);
+
+  await dispatchTeacherApprovalResultEmail({
+    approvalEvent: rejectApprovalRecord,
+    submissionId: submission.id,
+    questionId: question.id,
+    reviewerId: active.user.id,
+    reviewerEmail: active.user.email,
+  });
 
   return { finalApproved: false, statusAfter };
 }

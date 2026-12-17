@@ -33,3 +33,4 @@ Chạy lệnh idempotent:
 npm.cmd run sheets:init
 ```
 Lệnh chỉ tạo các tab chưa có (`AI_Configs`..`AI_Conversations`), nạp cấu hình/prompt mặc định cho tab trống, và bổ sung các dòng `Permissions` / `RolePermissions` mới cho module `ai` và `knowledge` mà không chạm vào 29 tab cũ.
+

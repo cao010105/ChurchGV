@@ -20,5 +20,6 @@ export const IMMUTABLE_SHEETS = new Set([
   "ActivityLogs",
   "QuestionApprovals",
   "AI_Audit_Logs",
+  "ApprovalEscalations",
 ]);
 

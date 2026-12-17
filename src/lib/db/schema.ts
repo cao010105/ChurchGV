@@ -46,6 +46,9 @@ export const SHEET_NAMES = [
   "AI_Document_Chunks",
   "AI_Feedback",
   "AI_Conversations",
+  // Approval Email Notifications & Priest Escalation tables (appended non-destructively)
+  "ApprovalEscalations",
+  "ApprovalNotifications",
 ] as const;
 
 export type SheetName = (typeof SHEET_NAMES)[number];
@@ -570,6 +573,31 @@ export const SHEET_HEADERS: Record<SheetName, readonly string[]> = {
     "messages_json",
     "created_at",
     "updated_at",
+  ],
+  ApprovalEscalations: [
+    "id",
+    "question_id",
+    "submission_id",
+    "from_approver_id",
+    "to_approval_level",
+    "reason",
+    "status",
+    "created_at",
+    "resolved_at",
+    "resolved_by",
+  ],
+  ApprovalNotifications: [
+    "id",
+    "approval_request_id",
+    "recipient_user_id",
+    "recipient_email",
+    "notification_type",
+    "status",
+    "attempt_count",
+    "last_error",
+    "sent_at",
+    "created_at",
+    "idempotency_key",
   ],
 };
 

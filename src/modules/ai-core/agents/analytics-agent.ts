@@ -1,4 +1,4 @@
-import { curriculumRepo } from "@/lib/db/curriculum-repositories";
+﻿import { curriculumRepo } from "@/lib/db/curriculum-repositories";
 import { questionsRepo } from "@/lib/db/question-repositories";
 import { classesRepo } from "@/lib/db/repositories";
 import { AI_DISCLAIMER } from "@/modules/ai/domain/ai-provider";
@@ -138,7 +138,7 @@ export class AiAnalyticsAgent {
     if (bank.questions.length === 0) {
       findings.push("Ngân hàng câu hỏi hiện chưa có dữ liệu.");
       recommendations.push(
-        "Bắt đầu soạn hoặc nhập Excel câu hỏi đề xuất và gửi phê duyệt QL-01."
+        "Bắt đầu soạn hoặc nhập Excel câu hỏi đề xuất và gửi phê duyệt."
       );
     } else {
       const approvalRate = Math.round((approved / bank.questions.length) * 100);
@@ -146,7 +146,7 @@ export class AiAnalyticsAgent {
         `Tỷ lệ câu hỏi đã phê duyệt đạt ${approvalRate}% (${approved}/${bank.questions.length} câu).`
       );
       if (pending > 0) {
-        findings.push(`Hiện còn ${pending} câu hỏi đang chờ phê duyệt QL-01.`);
+        findings.push(`Hiện còn ${pending} câu hỏi đang chờ phê duyệt.`);
         recommendations.push(
           "Nhắc Huynh trưởng cấp cao và Cha rà soát hàng chờ phê duyệt để bổ sung kho câu chính thức."
         );

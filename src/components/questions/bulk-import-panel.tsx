@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import type { RawImportRow, ValidatedImportRow } from "@/lib/services/bulk-import-service";
 import { Button } from "@/components/ui/button";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Download, Upload, CheckCircle2, AlertTriangle, X } from "lucide-react";
@@ -26,6 +27,7 @@ export function BulkImportPanel({ onClose, onImported }: BulkImportPanelProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
+  const { notify, notifyError } = useGlobalNotification();
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -93,11 +95,30 @@ export function BulkImportPanel({ onClose, onImported }: BulkImportPanelProps) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Nhập dữ liệu thất bại.");
+        const msg = data.error ?? "Nhập dữ liệu thất bại.";
+        setError(msg);
+        notifyError({ title: "Nhập dữ liệu Excel thất bại", message: msg });
       } else {
-        setResultMsg(
-          `Đã nhập thành công ${data.importedCount} câu hỏi (bỏ qua ${data.skippedCount} dòng). Toàn bộ câu hỏi đang ở trạng thái ${submitToApproval ? "Chờ duyệt QL-01" : "Bản nháp"}.`
-        );
+        const msg = `Đã nhập thành công ${data.importedCount} câu hỏi (bỏ qua ${data.skippedCount} dòng). Toàn bộ câu hỏi đang ở trạng thái ${submitToApproval ? "Chờ duyệt" : "Bản nháp"}.`;
+        setResultMsg(msg);
+        notify({
+          type: data.skippedCount > 0 ? "WARNING" : "SUCCESS",
+          title:
+            data.skippedCount > 0
+              ? "Nhập Excel hoàn tất (có dòng bỏ qua)"
+              : "Nhập dữ liệu Excel thành công!",
+          message: msg,
+          details: [
+            { label: "Số câu nhập thành công", value: `${data.importedCount} câu` },
+            { label: "Số dòng bỏ qua / lỗi", value: `${data.skippedCount} dòng` },
+            {
+              label: "Trạng thái sau nhập",
+              value: submitToApproval ? "Chờ phê duyệt" : "Bản nháp",
+            },
+          ],
+          statusText:
+            "Toàn bộ câu hỏi hợp lệ đã được lưu vào hệ thống (không tự động phê duyệt).",
+        });
         onImported();
       }
     } finally {
@@ -115,7 +136,7 @@ export function BulkImportPanel({ onClose, onImported }: BulkImportPanelProps) {
             </h2>
             <p className="text-xs text-slate-500">
               Kiểm tra lỗi từng dòng, phát hiện trùng lặp và gửi vào hàng chờ
-              duyệt QL-01 (không tự phê duyệt).
+              duyệt (không tự phê duyệt).
             </p>
           </div>
           <button
@@ -260,7 +281,7 @@ export function BulkImportPanel({ onClose, onImported }: BulkImportPanelProps) {
                 checked={submitToApproval}
                 onChange={(e) => setSubmitToApproval(e.target.checked)}
               />
-              Gửi thẳng vào hàng chờ duyệt QL-01
+              Gửi thẳng vào hàng chờ duyệt
             </label>
             <label className="flex items-center gap-1.5">
               <input

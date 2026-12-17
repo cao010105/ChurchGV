@@ -1,4 +1,4 @@
-import { getCurrentActor } from "@/lib/auth/session";
+﻿import { getCurrentActor } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/rbac/authorization";
 import { listClassesForActor } from "@/lib/services/class-service";
 import { getCurriculumData } from "@/lib/services/curriculum-service";
@@ -18,7 +18,7 @@ export default async function QuestionsPage() {
   return (
     <QuestionBankManager
       title="Ngân hàng Câu hỏi"
-      subtitle="Quản lý tập trung 9 loại câu hỏi theo Ngành/Lớp, Môn học và trạng thái phê duyệt QL-01."
+      subtitle="Quản lý tập trung 9 loại câu hỏi theo Ngành/Lớp, Môn học và trạng thái phê duyệt."
       initialItems={result.items}
       initialTotal={result.total}
       classes={classes}

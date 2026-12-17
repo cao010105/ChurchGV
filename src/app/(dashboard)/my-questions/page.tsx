@@ -1,4 +1,4 @@
-import { getCurrentActor } from "@/lib/auth/session";
+﻿import { getCurrentActor } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/rbac/authorization";
 import { listClassesForActor } from "@/lib/services/class-service";
 import { getCurriculumData } from "@/lib/services/curriculum-service";
@@ -18,7 +18,7 @@ export default async function MyQuestionsPage() {
   return (
     <QuestionBankManager
       title="Câu hỏi của tôi"
-      subtitle="Theo dõi trạng thái phê duyệt, chỉnh sửa các câu bị yêu cầu sửa và gửi xét duyệt QL-01."
+      subtitle="Theo dõi trạng thái phê duyệt, chỉnh sửa các câu bị yêu cầu sửa và gửi xét duyệt."
       onlyMine
       initialItems={result.items}
       initialTotal={result.total}

@@ -1,4 +1,4 @@
-import {
+﻿import {
   assertActiveActor,
   assertPermission,
   assertScopeAccess,
@@ -9,7 +9,7 @@ import type { ActorContext, PermissionAction } from "@/types/domain";
 import type { AiAgentCode, AiRuntimeSettings } from "./types";
 
 /**
- * Hard-coded list of QL-01 & RBAC actions that AI Agents are PERMANENTLY FORBIDDEN from executing.
+ * Hard-coded list of & RBAC actions that AI Agents are PERMANENTLY FORBIDDEN from executing.
  * Enforced in backend code (never reliant on LLM prompts alone).
  */
 export const FORBIDDEN_AI_ACTIONS = new Set([
@@ -33,7 +33,7 @@ export class AiApprovalGuard {
     const normalized = action.trim().toUpperCase();
     if (FORBIDDEN_AI_ACTIONS.has(normalized)) {
       throw new AuthorizationError(
-        "AI không được phép tự phê duyệt, thay đổi trạng thái QL-01 hoặc sửa đổi dữ liệu chính thức đã duyệt.",
+        "AI không được phép tự phê duyệt, thay đổi trạng thái phê duyệt hoặc sửa đổi dữ liệu chính thức đã duyệt.",
         403,
         "AI_FORBIDDEN_GOVERNANCE_ACTION"
       );
@@ -46,7 +46,7 @@ export class AiApprovalGuard {
   static assertDraftOnlyQuestionWrite(status: string): void {
     if (status !== "DRAFT") {
       throw new AuthorizationError(
-        "Câu hỏi do AI tạo bắt buộc phải lưu ở trạng thái Bản nháp (DRAFT) và phải qua quy trình phê duyệt QL-01.",
+        "Câu hỏi do AI tạo bắt buộc phải lưu ở trạng thái Bản nháp (DRAFT) và phải qua quy trình phê duyệt.",
         403,
         "AI_MUST_SAVE_AS_DRAFT"
       );

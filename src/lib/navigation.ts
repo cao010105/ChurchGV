@@ -1,10 +1,10 @@
-import type { ModuleCode, PermissionAction } from "@/types/domain";
+﻿import type { ModuleCode, PermissionAction } from "@/types/domain";
 
 export interface NavItem {
   id: string;
   label: string;
   href: string;
-  group: "Chung" | "Câu hỏi & QL-01" | "Chương trình" | "Đề thi" | "Quản trị";
+  group: "Chung" | "Câu hỏi & Phê duyệt" | "Chương trình" | "Đề thi" | "Quản trị";
   module: ModuleCode;
   action: PermissionAction;
   phase: 1 | 2 | 3 | 4 | 5 | 6;
@@ -33,7 +33,7 @@ export const SIDEBAR_ITEMS: NavItem[] = [
     id: "questions",
     label: "Ngân hàng câu hỏi",
     href: "/questions",
-    group: "Câu hỏi & QL-01",
+    group: "Câu hỏi & Phê duyệt",
     module: "questions",
     action: "VIEW",
     phase: 2,
@@ -42,7 +42,7 @@ export const SIDEBAR_ITEMS: NavItem[] = [
     id: "my-questions",
     label: "Câu hỏi của tôi",
     href: "/my-questions",
-    group: "Câu hỏi & QL-01",
+    group: "Câu hỏi & Phê duyệt",
     module: "questions",
     action: "CREATE",
     phase: 2,
@@ -51,7 +51,7 @@ export const SIDEBAR_ITEMS: NavItem[] = [
     id: "approvals",
     label: "Phê duyệt câu hỏi",
     href: "/approvals",
-    group: "Câu hỏi & QL-01",
+    group: "Câu hỏi & Phê duyệt",
     module: "approvals",
     action: "VIEW",
     phase: 2,

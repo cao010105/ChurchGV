@@ -5,6 +5,10 @@ import type { ClassRecord, RecordStatus } from "@/types/domain";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
+import { buildClassCreatedNotification } from "@/components/notifications/notification-queue";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { formatStatusLabel } from "@/lib/ui/labels";
 import {
   Card,
@@ -37,6 +41,7 @@ export function ClassesManager({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const { notify, notifyError, notifySuccess } = useGlobalNotification();
 
   const sectors = items.filter((c) => c.node_type === "SECTOR");
 
@@ -67,8 +72,18 @@ export function ClassesManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Không thể tạo ngành/lớp.");
+        const msg = data.error ?? "Không thể tạo ngành/lớp.";
+        setError(msg);
+        notifyError({
+          title: "Không thể thêm Ngành / Lớp",
+          message: msg,
+          nextStepText: "Dữ liệu bạn đã nhập vẫn được giữ nguyên. Vui lòng kiểm tra lại và thử lại.",
+        });
       } else {
+        const deptName =
+          nodeType === "CLASS"
+            ? items.find((c) => c.id === parentId)?.name
+            : undefined;
         setCode("");
         setName("");
         setDescription("");
@@ -76,6 +91,15 @@ export function ClassesManager({
           nodeType === "SECTOR"
             ? `Đã tạo ngành "${data.class.name}" thành công.`
             : `Đã tạo lớp "${data.class.name}" thành công.`
+        );
+        notify(
+          buildClassCreatedNotification({
+            isSector: nodeType === "SECTOR",
+            className: data.class.name,
+            classCode: data.class.code,
+            departmentName: deptName,
+            createdAt: data.class.created_at,
+          })
         );
         await refresh();
       }
@@ -94,9 +118,16 @@ export function ClassesManager({
     });
     const data = await res.json();
     if (!res.ok) {
-      setError(data.error ?? "Không thể cập nhật trạng thái.");
+      const msg = data.error ?? "Không thể cập nhật trạng thái.";
+      setError(msg);
+      notifyError({ title: "Cập nhật trạng thái thất bại", message: msg });
     } else {
       setSuccess("Đã cập nhật trạng thái.");
+      notifySuccess({
+        title: "Cập nhật trạng thái thành công!",
+        message: "Trạng thái hoạt động của ngành/lớp đã được lưu vào hệ thống.",
+        autoCloseMs: 3000,
+      });
       await refresh();
     }
   }
@@ -113,6 +144,8 @@ export function ClassesManager({
           2, Thêm sức 1, Thêm sức 2...).
         </p>
       </div>
+
+      <GuidePanel {...PAGE_GUIDES.classes} />
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">

@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
+import { GuidePanel } from "@/components/shared/guide-panel";
+import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
 import {
   Card,
@@ -167,6 +169,8 @@ export function ExamCreatorWizard({
         title="Tạo Đề thi mới"
         description="Quy trình 4 bước từ Ngân hàng Câu hỏi Chính thức → Tạo nhiều mã đề độc lập và bảng đáp án."
       />
+
+      <GuidePanel {...PAGE_GUIDES.examsCreate} />
 
       {/* Step Indicator */}
       <ol className="grid gap-2 sm:grid-cols-4">

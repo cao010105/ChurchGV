@@ -1,7 +1,7 @@
-import type { DifficultyLevel } from "@/types/domain";
+﻿import type { DifficultyLevel } from "@/types/domain";
 
 export const AI_DISCLAIMER =
-  "AI chỉ đóng vai trò hỗ trợ tham khảo. AI không có quyền phê duyệt câu hỏi, không bỏ qua quy trình QL-01 và không thay thế thẩm quyền kiểm duyệt giáo lý của Cha.";
+  "AI chỉ đóng vai trò hỗ trợ tham khảo. AI không có quyền phê duyệt câu hỏi, không bỏ qua quy trình phê duyệt và không thay thế thẩm quyền kiểm duyệt giáo lý của Cha.";
 
 export interface AiQuestionAssistInput {
   stem: string;
