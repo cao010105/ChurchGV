@@ -22,7 +22,7 @@ import {
 import { formatContentGroupLabel } from "@/lib/ui/labels";
 import {
   filterLessonsByClass,
-  filterTopicsBySubject,
+  filterTopicsByClass,
 } from "@/lib/curriculum-filters";
 import { getFixedSystemSubjects } from "@/lib/constants/subjects";
 import { Button } from "@/components/ui/button";
@@ -53,6 +53,7 @@ interface QuestionBankManagerProps {
   title: string;
   subtitle: string;
   onlyMine?: boolean;
+  requireFilterSubmit?: boolean;
   initialItems: QuestionListItem[];
   initialTotal: number;
   classes: ClassRecord[];
@@ -70,6 +71,7 @@ export function QuestionBankManager({
   title,
   subtitle,
   onlyMine = false,
+  requireFilterSubmit = false,
   initialItems,
   initialTotal,
   classes,
@@ -91,11 +93,23 @@ export function QuestionBankManager({
   const [lessonId, setLessonId] = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [topicId, setTopicId] = useState("");
+  const [hasAppliedFilter, setHasAppliedFilter] = useState(!requireFilterSubmit);
   const availableSubjects =
     subjects.length > 0 ? subjects : getFixedSystemSubjects();
-  const availableTopics = subjectId
-    ? filterTopicsBySubject(topics, subjectId)
-    : topics.filter((t) => t.status === "ACTIVE");
+  const availableLessons = filterLessonsByClass(
+    lessons,
+    classId,
+    subjectId || undefined
+  );
+  const availableTopics = classId
+    ? filterTopicsByClass(
+        topics,
+        lessons,
+        classId,
+        subjectId || undefined,
+        lessonId || undefined
+      )
+    : [];
   const [difficulty, setDifficulty] = useState<DifficultyLevel | "">("");
   const [questionType, setQuestionType] = useState<QuestionType | "">("");
   const [status, setStatus] = useState<QuestionStatus | "">("");
@@ -163,6 +177,7 @@ export function QuestionBankManager({
         const data = await res.json();
         setItems(data.items);
         setTotal(data.total);
+        setHasAppliedFilter(true);
       }
     } finally {
       setLoading(false);
@@ -264,21 +279,10 @@ export function QuestionBankManager({
         </div>
       )}
 
-      {/* Filter Bar */}
+      {/* Filter Bar: Ngành -> Lớp -> Bài học -> Chủ đề (bấm Lọc mới tải danh sách) */}
       <Card>
         <CardContent className="pt-5">
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-6">
-            <div className="relative lg:col-span-2">
-              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && fetchQuestions()}
-                placeholder="Tìm mã câu, nội dung, nguồn..."
-                className="pl-9"
-              />
-            </div>
-
             <div className="md:col-span-2 lg:col-span-2">
               <DepartmentClassSelector
                 departmentId={departmentId}
@@ -287,12 +291,12 @@ export function QuestionBankManager({
                   setDepartmentId(dept);
                   setClassId("");
                   setLessonId("");
-                  fetchQuestions({ department_id: dept, class_id: "", lesson_id: "" });
+                  setTopicId("");
                 }}
                 onClassChange={(cls) => {
                   setClassId(cls);
                   setLessonId("");
-                  fetchQuestions({ department_id: departmentId, class_id: cls, lesson_id: "" });
+                  setTopicId("");
                 }}
                 allClasses={classes}
                 mode="filter"
@@ -305,14 +309,14 @@ export function QuestionBankManager({
               disabled={!classId}
               onChange={(e) => {
                 setLessonId(e.target.value);
-                fetchQuestions({ lesson_id: e.target.value });
+                setTopicId("");
               }}
               className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
             >
               <option value="">
-                {!classId ? "Chọn Lớp để lọc Bài học" : "Tất cả Bài học"}
+                {!classId ? "Chọn Lớp để lọc Bài học" : "Tất cả Bài học của lớp"}
               </option>
-              {filterLessonsByClass(lessons, classId, subjectId).map((l) => (
+              {availableLessons.map((l) => (
                 <option key={l.id} value={l.id}>
                   Bài {l.lesson_number}: {l.title}
                 </option>
@@ -320,12 +324,31 @@ export function QuestionBankManager({
             </select>
 
             <select
+              value={topicId}
+              disabled={!classId || availableTopics.length === 0}
+              onChange={(e) => setTopicId(e.target.value)}
+              className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+            >
+              <option value="">
+                {!classId
+                  ? "Chọn Lớp để lọc Chủ đề"
+                  : availableTopics.length === 0
+                    ? "Lớp này chưa có Chủ đề"
+                    : "Tất cả Chủ đề của lớp"}
+              </option>
+              {availableTopics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+
+            <select
               value={subjectId}
               onChange={(e) => {
-                const nextSub = e.target.value;
-                setSubjectId(nextSub);
+                setSubjectId(e.target.value);
+                setLessonId("");
                 setTopicId("");
-                fetchQuestions({ subject_id: nextSub, topic_id: "" });
               }}
               className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
             >
@@ -337,31 +360,22 @@ export function QuestionBankManager({
               ))}
             </select>
 
-            <select
-              value={topicId}
-              onChange={(e) => {
-                setTopicId(e.target.value);
-                fetchQuestions({ topic_id: e.target.value });
-              }}
-              className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
-            >
-              <option value="">
-                {subjectId ? "Tất cả Chủ đề của môn" : "Tất cả Chủ đề"}
-              </option>
-              {availableTopics.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && fetchQuestions()}
+                placeholder="Tìm mã, nội dung..."
+                className="pl-9"
+              />
+            </div>
 
             <select
               value={difficulty}
-              onChange={(e) => {
-                const v = e.target.value as DifficultyLevel | "";
-                setDifficulty(v);
-                fetchQuestions({ difficulty_level: v });
-              }}
+              onChange={(e) =>
+                setDifficulty(e.target.value as DifficultyLevel | "")
+              }
               className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
             >
               <option value="">Tất cả Độ khó</option>
@@ -374,11 +388,7 @@ export function QuestionBankManager({
 
             <select
               value={status}
-              onChange={(e) => {
-                const v = e.target.value as QuestionStatus | "";
-                setStatus(v);
-                fetchQuestions({ status: v });
-              }}
+              onChange={(e) => setStatus(e.target.value as QuestionStatus | "")}
               className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
             >
               <option value="">Tất cả Trạng thái</option>
@@ -390,17 +400,13 @@ export function QuestionBankManager({
                 )
               )}
             </select>
-          </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <select
               value={questionType}
-              onChange={(e) => {
-                const v = e.target.value as QuestionType | "";
-                setQuestionType(v);
-                fetchQuestions({ question_type: v });
-              }}
-              className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
+              onChange={(e) =>
+                setQuestionType(e.target.value as QuestionType | "")
+              }
+              className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
             >
               <option value="">Tất cả 9 loại câu hỏi</option>
               {(Object.keys(QUESTION_TYPE_LABELS) as QuestionType[]).map((k) => (
@@ -410,9 +416,52 @@ export function QuestionBankManager({
               ))}
             </select>
 
-            <Button size="sm" variant="outline" onClick={() => fetchQuestions()}>
-              {loading ? "Đang tải..." : "Áp dụng bộ lọc"}
-            </Button>
+            <div className="flex items-center gap-2 lg:col-span-3 lg:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearch("");
+                  setDepartmentId("");
+                  setClassId("");
+                  setLessonId("");
+                  setTopicId("");
+                  setSubjectId("");
+                  setDifficulty("");
+                  setQuestionType("");
+                  setStatus("");
+                  if (requireFilterSubmit) {
+                    setItems([]);
+                    setTotal(0);
+                    setHasAppliedFilter(false);
+                  } else {
+                    fetchQuestions({
+                      search: "",
+                      department_id: "",
+                      class_id: "",
+                      lesson_id: "",
+                      topic_id: "",
+                      subject_id: "",
+                      difficulty_level: "",
+                      question_type: "",
+                      status: "",
+                      page: 1,
+                    });
+                  }
+                }}
+              >
+                Xóa lọc
+              </Button>
+              <Button
+                type="button"
+                disabled={loading}
+                onClick={() => fetchQuestions({ page: 1 })}
+              >
+                <Search className="h-4 w-4" />
+                {loading ? "Đang tải..." : "Lọc câu hỏi"}
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -420,10 +469,21 @@ export function QuestionBankManager({
       {/* Questions Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Danh sách câu hỏi ({total})</CardTitle>
+          <CardTitle>
+            Danh sách câu hỏi {hasAppliedFilter ? `(${total})` : ""}
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          {items.length === 0 ? (
+          {!hasAppliedFilter ? (
+            <div className="rounded-xl border border-dashed border-blue-200 bg-blue-50/50 py-12 px-4 text-center">
+              <div className="text-sm font-semibold text-blue-900">
+                Chọn bộ lọc và nhấn &ldquo;Lọc câu hỏi&rdquo; để xem danh sách
+              </div>
+              <p className="mt-1 text-xs text-slate-600">
+                Thứ tự lọc: <strong>Ngành → Lớp → Bài học → Chủ đề</strong> (chỉ hiển thị bài học &amp; chủ đề của đúng lớp đã chọn). Cách này giúp giảm số lần gọi Google Sheets và tải nhanh hơn.
+              </p>
+            </div>
+          ) : items.length === 0 ? (
             <div className="py-12 text-center text-sm text-slate-500">
               Chưa có câu hỏi nào phù hợp bộ lọc. Hãy tạo câu hỏi đề xuất mới
               hoặc nhập từ Excel.
