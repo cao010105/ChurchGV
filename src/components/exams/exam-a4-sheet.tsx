@@ -1,0 +1,453 @@
+import React from "react";
+import type { ExamHeaderConfig } from "@/modules/exams/domain/exam-header";
+import type { FrozenQuestionSnapshot } from "@/types/domain";
+
+export interface PrintableExamQuestion {
+  id?: string;
+  source_question_id: string;
+  order_index: number;
+  points: number;
+  snapshot: FrozenQuestionSnapshot;
+}
+
+const CHOICE_TYPES = new Set([
+  "SINGLE_CHOICE",
+  "MULTIPLE_CHOICE",
+  "TRUE_FALSE",
+  "MATCHING",
+]);
+
+function isEssayOrPrayerQuestion(q: PrintableExamQuestion): boolean {
+  if (!CHOICE_TYPES.has(q.snapshot.question_type)) return true;
+  return q.snapshot.options.length === 0;
+}
+
+function getDottedLineCount(q: PrintableExamQuestion): number {
+  const stemLower = (q.snapshot.stem_html ?? "").toLowerCase();
+  if (
+    q.snapshot.question_type === "LONG_ESSAY" ||
+    q.snapshot.question_type === "PASSAGE_SCRIPTURE" ||
+    stemLower.includes("đọc kinh") ||
+    stemLower.includes("viết kinh") ||
+    stemLower.includes("kinh ")
+  ) {
+    return 4;
+  }
+  return 3;
+}
+
+/**
+ * Estimates height (in mm) of a question block on an A4 page (13pt stem, 12pt options, 2 columns)
+ * so the A4 preview splits pages strictly between whole questions (never splitting A,B and C,D).
+ */
+function estimateQuestionHeightMm(q: PrintableExamQuestion): number {
+  const stemChars = (q.snapshot.stem_html ?? "").length;
+  const stemLines = Math.max(1, Math.ceil((stemChars + 10) / 72));
+  let mm = stemLines * 6.0 + 3.5;
+
+  if (q.snapshot.passage_text) {
+    const pLines = Math.max(1, Math.ceil(q.snapshot.passage_text.length / 75));
+    mm += pLines * 5.2 + 3;
+  }
+
+  if (isEssayOrPrayerQuestion(q)) {
+    const lines = getDottedLineCount(q);
+    mm += lines * 6.8 + 2.5;
+  } else {
+    const optRows = Math.ceil(q.snapshot.options.length / 2);
+    const maxOptLen = Math.max(
+      0,
+      ...q.snapshot.options.map((o) => (o.content_html ?? "").length)
+    );
+    const rowHeight = maxOptLen > 34 ? 10.2 : 5.6;
+    mm += optRows * rowHeight + 2;
+  }
+
+  return mm;
+}
+
+export interface A4PageChunk {
+  pageNumber: number;
+  isFirstPage: boolean;
+  isLastPage: boolean;
+  questions: Array<{ item: PrintableExamQuestion; displayIndex: number; showSectionHeader?: string }>;
+}
+
+/**
+ * Splits questions into clean A4 pages (usable height ~268mm with 11mm top/bottom margins).
+ * Guarantees a question block (stem + A/B/C/D or essay lines) NEVER splits across two pages.
+ */
+export function paginateExamForA4(
+  questions: PrintableExamQuestion[],
+  hasInstructions: boolean
+): A4PageChunk[] {
+  const PAGE_USABLE_MM = 268;
+  const HEADER_MM = hasInstructions ? 64 : 58;
+  const FOOTER_MM = 14;
+  const SECTION_HEADER_MM = 9;
+
+  const pages: A4PageChunk[] = [];
+  let current: A4PageChunk["questions"] = [];
+  let usedMm = HEADER_MM;
+  let lastWasEssay: boolean | null = null;
+
+  questions.forEach((item, idx) => {
+    const isEssay = isEssayOrPrayerQuestion(item);
+    let sectionHeader: string | undefined;
+    if (lastWasEssay === null) {
+      sectionHeader = isEssay ? "PHẦN TỰ LUẬN" : "PHẦN TRẮC NGHIỆM";
+    } else if (lastWasEssay !== isEssay) {
+      sectionHeader = isEssay ? "PHẦN TỰ LUẬN" : "PHẦN TRẮC NGHIỆM";
+    }
+    lastWasEssay = isEssay;
+
+    const blockMm =
+      estimateQuestionHeightMm(item) + (sectionHeader ? SECTION_HEADER_MM : 0);
+
+    // If adding this whole question exceeds the current A4 page, move the ENTIRE question to the next page!
+    if (current.length > 0 && usedMm + blockMm > PAGE_USABLE_MM) {
+      pages.push({
+        pageNumber: pages.length + 1,
+        isFirstPage: pages.length === 0,
+        isLastPage: false,
+        questions: current,
+      });
+      current = [];
+      usedMm = 0;
+    }
+
+    current.push({
+      item,
+      displayIndex: idx + 1,
+      showSectionHeader: sectionHeader,
+    });
+    usedMm += blockMm;
+  });
+
+  // Push final page (if footer barely overflows, keep on last page if within 8mm tolerance)
+  if (current.length > 0 || pages.length === 0) {
+    if (current.length > 0 && usedMm + FOOTER_MM > PAGE_USABLE_MM + 8) {
+      pages.push({
+        pageNumber: pages.length + 1,
+        isFirstPage: pages.length === 0,
+        isLastPage: false,
+        questions: current,
+      });
+      pages.push({
+        pageNumber: pages.length + 1,
+        isFirstPage: false,
+        isLastPage: true,
+        questions: [],
+      });
+    } else {
+      pages.push({
+        pageNumber: pages.length + 1,
+        isFirstPage: pages.length === 0,
+        isLastPage: true,
+        questions: current,
+      });
+    }
+  } else {
+    pages[pages.length - 1].isLastPage = true;
+  }
+
+  return pages;
+}
+
+interface ExamA4DocumentProps {
+  header: ExamHeaderConfig;
+  questions: PrintableExamQuestion[];
+  totalPoints: number;
+  variantCount: number;
+  /** "preview" renders distinct visual A4 sheets; "print" renders continuous print-ready flow with break-inside-avoid */
+  mode: "preview" | "print";
+}
+
+function QuestionBlock({
+  item,
+  displayIndex,
+  showSectionHeader,
+  sectionPoints,
+}: {
+  item: PrintableExamQuestion;
+  displayIndex: number;
+  showSectionHeader?: string;
+  sectionPoints?: number;
+}) {
+  const isEssay = isEssayOrPrayerQuestion(item);
+  const dottedLines = isEssay ? getDottedLineCount(item) : 0;
+
+  return (
+    <>
+      {showSectionHeader && (
+        <div
+          className="exam-section-header mb-1.5 mt-2.5 font-bold uppercase"
+          style={{ fontSize: "13pt", breakAfter: "avoid", pageBreakAfter: "avoid" }}
+        >
+          {showSectionHeader}
+          {sectionPoints !== undefined && sectionPoints > 0 && (
+            <span className="font-normal normal-case">
+              {" "}
+              ({sectionPoints} điểm)
+            </span>
+          )}
+        </div>
+      )}
+      <div
+        className="exam-question-block mb-2 text-justify"
+        style={{
+          breakInside: "avoid",
+          pageBreakInside: "avoid",
+        }}
+      >
+        {item.snapshot.passage_text && (
+          <blockquote
+            className="mb-1 border-l-2 border-slate-400 pl-2.5 italic"
+            style={{ fontSize: "12pt", lineHeight: 1.3 }}
+          >
+            &ldquo;{item.snapshot.passage_text}&rdquo;{" "}
+            {item.snapshot.scripture_citation &&
+              `(${item.snapshot.scripture_citation})`}
+          </blockquote>
+        )}
+
+        {/* Question Stem: Times New Roman 13pt */}
+        <div
+          className="font-bold"
+          style={{ fontSize: "13pt", lineHeight: 1.32 }}
+        >
+          Câu {displayIndex}: {item.snapshot.stem_html}
+        </div>
+
+        {/* Multiple-Choice Options A/B/C/D: Times New Roman 12pt, 2 columns */}
+        {!isEssay && item.snapshot.options.length > 0 && (
+          <div
+            className="mt-0.5 grid grid-cols-2 gap-x-5 gap-y-0.5 pl-5"
+            style={{ fontSize: "12pt", lineHeight: 1.28 }}
+          >
+            {item.snapshot.options.map((o) => (
+              <div key={o.option_key} className="break-words">
+                <span className="font-semibold">{o.option_key}.</span>{" "}
+                {o.content_html}
+                {o.match_target_text && ` ↔ ${o.match_target_text}`}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Essay / Prayer dotted writing lines for children */}
+        {isEssay && (
+          <div className="mt-1.5 space-y-2.5 pl-2">
+            {Array.from({ length: dottedLines }).map((_, lineIdx) => (
+              <div
+                key={lineIdx}
+                className="h-[16px] w-full border-b border-dotted border-slate-700"
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ExamHeaderBlock({
+  header,
+  variantCount,
+}: {
+  header: ExamHeaderConfig;
+  variantCount: number;
+}) {
+  return (
+    <>
+      <header
+        className="grid grid-cols-12 items-start gap-3 leading-snug"
+        style={{ fontSize: "13pt" }}
+      >
+        <div className="col-span-6 space-y-1 font-bold">
+          <div>{header.diocese_name}</div>
+          <div>{header.church_name}</div>
+          <div>{header.exam_date_label}</div>
+        </div>
+
+        {header.show_student_box && (
+          <div className="col-span-6 flex flex-col items-center text-center">
+            <div className="font-bold">Tên Thánh, Họ và Tên</div>
+            <div className="mt-1 w-full overflow-hidden tracking-widest text-[12pt]">
+              ..................................................
+            </div>
+            <div className="mt-1 font-bold">
+              {header.class_name.toLowerCase().startsWith("lớp")
+                ? header.class_name
+                : `Lớp ${header.class_name}`}
+            </div>
+            <div className="mt-1 flex h-[74px] w-[148px] items-start justify-center rounded-[50%] border-[1.5px] border-[#4a749f] pt-1.5">
+              <span className="text-[13pt] font-bold tracking-wide">ĐIỂM</span>
+            </div>
+          </div>
+        )}
+      </header>
+
+      <div className="mt-2 text-center">
+        <h1
+          className="font-bold uppercase tracking-wide"
+          style={{ fontSize: "14pt" }}
+        >
+          {header.exam_title}
+        </h1>
+        {variantCount > 1 && (
+          <p className="mt-0.5 italic text-slate-700" style={{ fontSize: "11pt" }}>
+            Mã đề: {header.exam_code} • Thời gian: {header.duration_minutes} phút
+          </p>
+        )}
+      </div>
+
+      {header.instructions && (
+        <p className="mt-1.5 italic text-slate-700" style={{ fontSize: "11.5pt" }}>
+          {header.instructions}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function ExamA4Document({
+  header,
+  questions,
+  totalPoints,
+  variantCount,
+  mode,
+}: ExamA4DocumentProps) {
+  const mcqPoints = Number(
+    questions
+      .filter((q) => !isEssayOrPrayerQuestion(q))
+      .reduce((s, q) => s + q.points, 0)
+      .toFixed(2)
+  );
+  const essayPoints = Number(
+    questions
+      .filter((q) => isEssayOrPrayerQuestion(q))
+      .reduce((s, q) => s + q.points, 0)
+      .toFixed(2)
+  );
+
+  const pages = paginateExamForA4(questions, Boolean(header.instructions));
+  const totalSheets = Math.ceil(pages.length / 2);
+
+  if (mode === "print") {
+    let lastWasEssay: boolean | null = null;
+    return (
+      <article
+        className="a4-print-sheet mx-auto min-h-[297mm] w-full bg-white px-[14mm] py-[11mm] text-slate-950 shadow-md print:shadow-none"
+        style={{ fontFamily: '"Times New Roman", Times, serif' }}
+      >
+        <ExamHeaderBlock header={header} variantCount={variantCount} />
+
+        <section className="mt-2">
+          {questions.map((item, idx) => {
+            const isEssay = isEssayOrPrayerQuestion(item);
+            let showSectionHeader: string | undefined;
+            if (lastWasEssay === null || lastWasEssay !== isEssay) {
+              showSectionHeader = isEssay ? "PHẦN TỰ LUẬN" : "PHẦN TRẮC NGHIỆM";
+            }
+            lastWasEssay = isEssay;
+            return (
+              <QuestionBlock
+                key={`${item.source_question_id}_${idx}`}
+                item={item}
+                displayIndex={idx + 1}
+                showSectionHeader={showSectionHeader}
+                sectionPoints={
+                  showSectionHeader === "PHẦN TỰ LUẬN"
+                    ? essayPoints
+                    : showSectionHeader === "PHẦN TRẮC NGHIỆM"
+                      ? mcqPoints || totalPoints
+                      : undefined
+                }
+              />
+            );
+          })}
+        </section>
+
+        <footer
+          className="exam-question-block mt-4 pt-2 text-center font-bold tracking-wide text-slate-900"
+          style={{
+            fontSize: "13pt",
+            breakInside: "avoid",
+            pageBreakInside: "avoid",
+          }}
+        >
+          XIN CHÚA CHÚC LÀNH CHO EM !!!
+        </footer>
+      </article>
+    );
+  }
+
+  // Preview mode: render each A4 page cleanly so users see exact 2-sided sheet count & zero split questions
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+        <span className="font-medium">
+          Khổ A4 (210 × 297 mm) • Times New Roman (Câu hỏi 13pt, A/B/C/D 12pt) •{" "}
+          <strong className="text-blue-700">
+            {pages.length} trang ({totalSheets} tờ in 2 mặt)
+          </strong>
+        </span>
+        <span className="text-slate-500">
+          Tự động đẩy trọn câu sang trang mới — không cắt đôi đáp án
+        </span>
+      </div>
+
+      {pages.map((page) => {
+        const sheetNum = Math.ceil(page.pageNumber / 2);
+        const sideLabel = page.pageNumber % 2 === 1 ? "Mặt trước" : "Mặt sau";
+        return (
+          <div key={page.pageNumber} className="space-y-1">
+            <div className="flex items-center justify-between px-1 font-sans text-[11px] font-semibold text-slate-600">
+              <span>
+                Trang {page.pageNumber}/{pages.length} — Tờ {sheetNum} ({sideLabel})
+              </span>
+              <span>210 × 297 mm</span>
+            </div>
+            <div
+              className="mx-auto min-h-[297mm] w-full max-w-[210mm] bg-white px-[14mm] py-[11mm] text-slate-950 shadow-md"
+              style={{ fontFamily: '"Times New Roman", Times, serif' }}
+            >
+              {page.isFirstPage && (
+                <ExamHeaderBlock header={header} variantCount={variantCount} />
+              )}
+
+              <div className={page.isFirstPage ? "mt-2" : ""}>
+                {page.questions.map((q) => (
+                  <QuestionBlock
+                    key={`${q.item.source_question_id}_${q.displayIndex}`}
+                    item={q.item}
+                    displayIndex={q.displayIndex}
+                    showSectionHeader={q.showSectionHeader}
+                    sectionPoints={
+                      q.showSectionHeader === "PHẦN TỰ LUẬN"
+                        ? essayPoints
+                        : q.showSectionHeader === "PHẦN TRẮC NGHIỆM"
+                          ? mcqPoints || totalPoints
+                          : undefined
+                    }
+                  />
+                ))}
+              </div>
+
+              {page.isLastPage && (
+                <div
+                  className="mt-4 pt-2 text-center font-bold tracking-wide text-slate-900"
+                  style={{ fontSize: "13pt" }}
+                >
+                  XIN CHÚA CHÚC LÀNH CHO EM !!!
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
