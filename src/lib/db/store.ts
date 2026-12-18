@@ -31,11 +31,21 @@ export interface ITableStore {
     patch: Partial<RowObject>
   ): Promise<RowObject | null>;
 
+  /** Update multiple rows in a single batch write where supported. */
+  updateManyByIds(
+    sheet: SheetName,
+    ids: string[],
+    patch: Partial<RowObject>
+  ): Promise<number>;
+
   /**
    * Delete row by `id`. Only permitted for join tables (UserRoles, RolePermissions, UserScopes).
    * Core entities & AuditLogs must NEVER be hard-deleted.
    */
   deleteById(sheet: SheetName, id: string): Promise<boolean>;
+
+  /** Delete multiple rows in a single batch write where supported. */
+  deleteManyByIds(sheet: SheetName, ids: string[]): Promise<number>;
 
   /** Invalidate any internal cache for the given sheet(s). */
   invalidateCache(sheets?: SheetName[]): void;

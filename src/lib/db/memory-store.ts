@@ -128,6 +128,24 @@ export class MemoryTableStore implements ITableStore {
     return { ...updated };
   }
 
+  async updateManyByIds(
+    sheet: SheetName,
+    ids: string[],
+    patch: Partial<RowObject>
+  ): Promise<number> {
+    const idSet = new Set(ids);
+    let count = 0;
+    for (let i = 0; i < this.tables[sheet].length; i++) {
+      const row = this.tables[sheet][i];
+      if (idSet.has(row.id)) {
+        this.tables[sheet][i] = { ...row, ...patch, id: row.id };
+        count++;
+      }
+    }
+    if (count > 0) this.persist();
+    return count;
+  }
+
   async deleteById(sheet: SheetName, id: string): Promise<boolean> {
     if (IMMUTABLE_SHEETS.has(sheet)) {
       throw new Error(`Immutable audit sheet '${sheet}' cannot be deleted.`);
@@ -137,5 +155,17 @@ export class MemoryTableStore implements ITableStore {
     this.tables[sheet].splice(idx, 1);
     this.persist();
     return true;
+  }
+
+  async deleteManyByIds(sheet: SheetName, ids: string[]): Promise<number> {
+    if (IMMUTABLE_SHEETS.has(sheet)) {
+      throw new Error(`Immutable audit sheet '${sheet}' cannot be deleted.`);
+    }
+    const idSet = new Set(ids);
+    const before = this.tables[sheet].length;
+    this.tables[sheet] = this.tables[sheet].filter((r) => !idSet.has(r.id));
+    const removed = before - this.tables[sheet].length;
+    if (removed > 0) this.persist();
+    return removed;
   }
 }

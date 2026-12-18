@@ -668,6 +668,7 @@ export class BulkDeleteService {
     const succeededIds: string[] = [];
     const failedItems: Array<{ id: string; label: string; reason: string }> = [];
 
+    const deletableItems = preview.items.filter((i) => i.canDelete);
     for (const item of preview.items) {
       if (!item.canDelete) {
         failedItems.push({
@@ -675,95 +676,99 @@ export class BulkDeleteService {
           label: item.label,
           reason: item.blockedReason ?? "Không đủ điều kiện xóa.",
         });
-        continue;
       }
+    }
 
+    const deletableIds = deletableItems.map((i) => i.id);
+    if (deletableIds.length > 0) {
       try {
         if (input.entityType === "LEGACY_SUBJECTS") {
           if (input.mode === "SOFT") {
-            await store.updateById("Subjects", item.id, {
+            await store.updateManyByIds("Subjects", deletableIds, {
               status: "INACTIVE",
               updated_at: ts,
               updated_by: active.user.id,
             });
           } else {
-            await store.deleteById("Subjects", item.id);
+            await store.deleteManyByIds("Subjects", deletableIds);
           }
         } else if (input.entityType === "CLASSES") {
           if (input.mode === "SOFT") {
-            await store.updateById("Classes", item.id, {
+            await store.updateManyByIds("Classes", deletableIds, {
               status: "INACTIVE",
               updated_at: ts,
               updated_by: active.user.id,
             });
           } else {
-            await store.deleteById("Classes", item.id);
+            await store.deleteManyByIds("Classes", deletableIds);
           }
         } else if (input.entityType === "QUESTIONS") {
           if (input.mode === "SOFT") {
-            await store.updateById("Questions", item.id, {
+            await store.updateManyByIds("Questions", deletableIds, {
               status: "ARCHIVED",
               updated_at: ts,
               updated_by: active.user.id,
             });
           } else {
-            // Hard delete only safe unreferenced questions; NEVER touch QuestionApprovals or ExamQuestions
-            const qlLinks = (await store.getAll("QuestionLessons")).filter(
-              (l) => l.question_id === item.id
-            );
-            for (const l of qlLinks) {
-              await store.deleteById("QuestionLessons", l.id);
-            }
-            const versions = await questionsRepo.listVersionsByQuestion(item.id);
-            const allOpts = await store.getAll("QuestionOptions");
-            const verSet = new Set(versions.map((v) => v.id));
-            for (const opt of allOpts) {
-              if (verSet.has(opt.question_version_id ?? "")) {
-                await store.deleteById("QuestionOptions", opt.id);
-              }
-            }
-            for (const v of versions) {
-              await store.deleteById("QuestionVersions", v.id);
-            }
-            const subs = (await approvalsRepo.listSubmissions()).filter(
-              (s) => s.question_id === item.id
-            );
-            for (const s of subs) {
-              await store.deleteById("QuestionSubmissions", s.id);
-            }
-            await store.deleteById("Questions", item.id);
+            // Batch-delete child tables in <= 5 total Google Sheets write requests!
+            const qIdSet = new Set(deletableIds);
+            const [allLinks, allVersions, allOptions, allSubs] = await Promise.all([
+              store.getAll("QuestionLessons"),
+              store.getAll("QuestionVersions"),
+              store.getAll("QuestionOptions"),
+              store.getAll("QuestionSubmissions"),
+            ]);
+            const linkIds = allLinks
+              .filter((l) => qIdSet.has(l.question_id ?? ""))
+              .map((l) => l.id);
+            const verIds = allVersions
+              .filter((v) => qIdSet.has(v.question_id ?? ""))
+              .map((v) => v.id);
+            const verIdSet = new Set(verIds);
+            const optIds = allOptions
+              .filter((o) => verIdSet.has(o.question_version_id ?? ""))
+              .map((o) => o.id);
+            const subIds = allSubs
+              .filter((s) => qIdSet.has(s.question_id ?? ""))
+              .map((s) => s.id);
+
+            if (linkIds.length > 0) await store.deleteManyByIds("QuestionLessons", linkIds);
+            if (optIds.length > 0) await store.deleteManyByIds("QuestionOptions", optIds);
+            if (verIds.length > 0) await store.deleteManyByIds("QuestionVersions", verIds);
+            if (subIds.length > 0) await store.deleteManyByIds("QuestionSubmissions", subIds);
+            await store.deleteManyByIds("Questions", deletableIds);
           }
         } else if (input.entityType === "EXAMS") {
           if (input.mode === "SOFT") {
-            await store.updateById("Exams", item.id, {
+            await store.updateManyByIds("Exams", deletableIds, {
               status: "ARCHIVED",
               updated_at: ts,
               updated_by: active.user.id,
             });
           } else {
-            const versions = (await store.getAll("ExamVersions")).filter(
-              (v) => v.exam_id === item.id
-            );
-            const verSet = new Set(versions.map((v) => v.id));
-            const examQs = await store.getAll("ExamQuestions");
-            for (const eq of examQs) {
-              if (verSet.has(eq.exam_version_id ?? "")) {
-                await store.deleteById("ExamQuestions", eq.id);
-              }
-            }
-            for (const v of versions) {
-              await store.deleteById("ExamVersions", v.id);
-            }
-            await store.deleteById("Exams", item.id);
+            const exIdSet = new Set(deletableIds);
+            const [allVers, allExamQs] = await Promise.all([
+              store.getAll("ExamVersions"),
+              store.getAll("ExamQuestions"),
+            ]);
+            const verIds = allVers
+              .filter((v) => exIdSet.has(v.exam_id ?? ""))
+              .map((v) => v.id);
+            const verIdSet = new Set(verIds);
+            const eqIds = allExamQs
+              .filter((eq) => verIdSet.has(eq.exam_version_id ?? ""))
+              .map((eq) => eq.id);
+            if (eqIds.length > 0) await store.deleteManyByIds("ExamQuestions", eqIds);
+            if (verIds.length > 0) await store.deleteManyByIds("ExamVersions", verIds);
+            await store.deleteManyByIds("Exams", deletableIds);
           }
         }
-        succeededIds.push(item.id);
+        succeededIds.push(...deletableIds);
       } catch (err) {
-        failedItems.push({
-          id: item.id,
-          label: item.label,
-          reason: err instanceof Error ? err.message : "Lỗi hệ thống khi xóa.",
-        });
+        const msg = err instanceof Error ? err.message : "Lỗi hệ thống khi xóa.";
+        for (const item of deletableItems) {
+          failedItems.push({ id: item.id, label: item.label, reason: msg });
+        }
       }
     }
 
@@ -812,36 +817,25 @@ export class BulkDeleteService {
     const ts = nowIso();
     const restoredIds: string[] = [];
 
-    for (const id of uniqueIds) {
-      if (input.entityType === "LEGACY_SUBJECTS") {
-        const updated = await store.updateById("Subjects", id, {
-          status: "ACTIVE",
-          updated_at: ts,
-          updated_by: active.user.id,
-        });
-        if (updated) restoredIds.push(id);
-      } else if (input.entityType === "CLASSES") {
-        const updated = await store.updateById("Classes", id, {
-          status: "ACTIVE",
-          updated_at: ts,
-          updated_by: active.user.id,
-        });
-        if (updated) restoredIds.push(id);
-      } else if (input.entityType === "QUESTIONS") {
-        const updated = await store.updateById("Questions", id, {
-          status: "DRAFT",
-          updated_at: ts,
-          updated_by: active.user.id,
-        });
-        if (updated) restoredIds.push(id);
-      } else if (input.entityType === "EXAMS") {
-        const updated = await store.updateById("Exams", id, {
-          status: "DRAFT",
-          updated_at: ts,
-          updated_by: active.user.id,
-        });
-        if (updated) restoredIds.push(id);
-      }
+    const targetSheet =
+      input.entityType === "LEGACY_SUBJECTS"
+        ? "Subjects"
+        : input.entityType === "CLASSES"
+          ? "Classes"
+          : input.entityType === "QUESTIONS"
+            ? "Questions"
+            : "Exams";
+    const nextStatus =
+      input.entityType === "LEGACY_SUBJECTS" || input.entityType === "CLASSES"
+        ? "ACTIVE"
+        : "DRAFT";
+    const restoredCount = await store.updateManyByIds(targetSheet, uniqueIds, {
+      status: nextStatus,
+      updated_at: ts,
+      updated_by: active.user.id,
+    });
+    if (restoredCount > 0) {
+      restoredIds.push(...uniqueIds);
     }
 
     await logAudit({

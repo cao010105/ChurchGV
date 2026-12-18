@@ -448,6 +448,47 @@ export class GoogleSheetsStore implements ITableStore {
     });
   }
 
+  async updateManyByIds(
+    sheet: SheetName,
+    ids: string[],
+    patch: Partial<RowObject>
+  ): Promise<number> {
+    if (ids.length === 0) return 0;
+    const idSet = new Set(ids);
+    return this.writeMutex.runExclusive(sheet, async () => {
+      const rows = await this.getAll(sheet);
+      const headers = SHEET_HEADERS[sheet];
+      const nextRows = [...rows];
+      const data: Array<{ range: string; values: string[][] }> = [];
+
+      for (let i = 0; i < rows.length; i++) {
+        if (!idSet.has(rows[i].id)) continue;
+        const updated: RowObject = { ...rows[i], ...patch, id: rows[i].id };
+        nextRows[i] = updated;
+        data.push({
+          range: `'${sheet}'!A${i + 2}`,
+          values: [objectToRowArray(headers, updated)],
+        });
+      }
+
+      if (data.length === 0) return 0;
+
+      // 1 single batch write request for ALL matched rows!
+      await withRetry(() =>
+        this.sheetsApi.spreadsheets.values.batchUpdate({
+          spreadsheetId: this.spreadsheetId,
+          requestBody: {
+            valueInputOption: "RAW",
+            data,
+          },
+        })
+      );
+
+      this.setCache(sheet, nextRows);
+      return data.length;
+    });
+  }
+
   private async getSheetNumericId(sheet: SheetName): Promise<number | null> {
     if (this.sheetIdCache && this.sheetIdCache.expiresAt > Date.now()) {
       return this.sheetIdCache.map.get(sheet) ?? null;
@@ -513,6 +554,62 @@ export class GoogleSheetsStore implements ITableStore {
       const nextRows = rows.filter((_, idx) => idx !== rowIndex);
       this.setCache(sheet, nextRows);
       return true;
+    });
+  }
+
+  async deleteManyByIds(sheet: SheetName, ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    if (IMMUTABLE_SHEETS.has(sheet)) {
+      throw new Error(`Immutable audit sheet '${sheet}' cannot be deleted.`);
+    }
+
+    const idSet = new Set(ids);
+    return this.writeMutex.runExclusive(sheet, async () => {
+      const rows = await this.getAll(sheet);
+      const matchedIndices: number[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        if (idSet.has(rows[i].id)) matchedIndices.push(i);
+      }
+      if (matchedIndices.length === 0) return 0;
+
+      const sheetId = await this.getSheetNumericId(sheet);
+      if (sheetId === null) return 0;
+
+      // Sort descending and merge contiguous ranges so bottom deletions never shift earlier rows
+      matchedIndices.sort((a, b) => b - a);
+      const ranges: Array<{ startIndex: number; endIndex: number }> = [];
+      for (const idx of matchedIndices) {
+        const zeroBased = idx + 1; // Row 0 is header
+        const last = ranges[ranges.length - 1];
+        if (last && last.startIndex === zeroBased + 1) {
+          last.startIndex = zeroBased;
+        } else {
+          ranges.push({ startIndex: zeroBased, endIndex: zeroBased + 1 });
+        }
+      }
+
+      // 1 single batchUpdate write request for ALL matched rows in this sheet!
+      await withRetry(() =>
+        this.sheetsApi.spreadsheets.batchUpdate({
+          spreadsheetId: this.spreadsheetId,
+          requestBody: {
+            requests: ranges.map((r) => ({
+              deleteDimension: {
+                range: {
+                  sheetId,
+                  dimension: "ROWS",
+                  startIndex: r.startIndex,
+                  endIndex: r.endIndex,
+                },
+              },
+            })),
+          },
+        })
+      );
+
+      const nextRows = rows.filter((r) => !idSet.has(r.id));
+      this.setCache(sheet, nextRows);
+      return matchedIndices.length;
     });
   }
 
