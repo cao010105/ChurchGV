@@ -97,7 +97,12 @@ export interface A4PageChunk {
   pageNumber: number;
   isFirstPage: boolean;
   isLastPage: boolean;
-  questions: Array<{ item: PrintableExamQuestion; displayIndex: number; showSectionHeader?: string }>;
+  questions: Array<{
+    item: PrintableExamQuestion;
+    displayIndex: number;
+    showSectionHeader?: string;
+    extraDottedLines?: number;
+  }>;
 }
 
 /**
@@ -156,6 +161,7 @@ export function paginateExamForA4(
   });
 
   // Push final page (if footer barely overflows, keep on last page if within 8mm tolerance)
+  let lastPageUsedMm = usedMm;
   if (current.length > 0 || pages.length === 0) {
     if (current.length > 0 && usedMm + FOOTER_MM > PAGE_USABLE_MM + 8) {
       pages.push({
@@ -170,6 +176,7 @@ export function paginateExamForA4(
         isLastPage: true,
         questions: [],
       });
+      lastPageUsedMm = 0;
     } else {
       pages.push({
         pageNumber: pages.length + 1,
@@ -180,6 +187,25 @@ export function paginateExamForA4(
     }
   } else {
     pages[pages.length - 1].isLastPage = true;
+  }
+
+  // Distribute remaining vertical space on the last page as extra "....." writing lines
+  // for essay / prayer questions so the back side of Sheet 1 fills cleanly down to the bottom.
+  const finalPage = pages[pages.length - 1];
+  const essaySlots = finalPage.questions.filter((q) =>
+    isEssayOrPrayerQuestion(q.item)
+  );
+  const remainingMm = PAGE_USABLE_MM - lastPageUsedMm - FOOTER_MM - 6;
+  if (essaySlots.length > 0 && remainingMm > 10) {
+    const lineMm = stemSize <= 11 ? 5.0 : stemSize === 12 ? 5.6 : 6.2;
+    const extraTotal = Math.min(
+      essaySlots.length * 5,
+      Math.floor(remainingMm / lineMm)
+    );
+    for (let i = 0; i < extraTotal; i++) {
+      const target = essaySlots[i % essaySlots.length];
+      target.extraDottedLines = (target.extraDottedLines ?? 0) + 1;
+    }
   }
 
   return pages;
@@ -200,15 +226,17 @@ function QuestionBlock({
   showSectionHeader,
   sectionPoints,
   header,
+  extraDottedLines = 0,
 }: {
   item: PrintableExamQuestion;
   displayIndex: number;
   showSectionHeader?: string;
   sectionPoints?: number;
   header: ExamHeaderConfig;
+  extraDottedLines?: number;
 }) {
   const isEssay = isEssayOrPrayerQuestion(item);
-  const dottedLines = isEssay ? getDottedLineCount(item) : 0;
+  const dottedLines = isEssay ? getDottedLineCount(item) + extraDottedLines : 0;
   const stemSize = header.stem_font_size ?? 13;
   const optSize = header.option_font_size ?? 12;
   const stemBold = header.stem_bold ?? true;
@@ -433,52 +461,59 @@ export function ExamA4Document({
   const totalSheets = Math.ceil(pages.length / 2);
 
   if (mode === "print") {
-    let lastWasEssay: boolean | null = null;
     return (
-      <article
-        className="a4-print-sheet mx-auto min-h-[297mm] w-full bg-white px-[14mm] py-[11mm] text-slate-950 shadow-md print:shadow-none"
-        style={{ fontFamily: '"Times New Roman", Times, serif' }}
-      >
-        <ExamHeaderBlock header={effectiveHeader} variantCount={variantCount} />
+      <div className="a4-print-root">
+        {pages.map((page, pIdx) => (
+          <article
+            key={page.pageNumber}
+            className="a4-print-sheet mx-auto flex min-h-[296mm] w-full flex-col justify-between bg-white px-[14mm] py-[11mm] text-slate-950 shadow-md print:min-h-[275mm] print:shadow-none"
+            style={{
+              fontFamily: '"Times New Roman", Times, serif',
+              breakAfter: pIdx < pages.length - 1 ? "page" : "auto",
+              pageBreakAfter: pIdx < pages.length - 1 ? "always" : "auto",
+            }}
+          >
+            <div>
+              {page.isFirstPage && (
+                <ExamHeaderBlock header={effectiveHeader} variantCount={variantCount} />
+              )}
 
-        <section className="mt-2">
-          {orderedQuestions.map((item, idx) => {
-            const isEssay = isEssayOrPrayerQuestion(item);
-            let showSectionHeader: string | undefined;
-            if (lastWasEssay === null || lastWasEssay !== isEssay) {
-              showSectionHeader = isEssay ? "PHẦN TỰ LUẬN" : "PHẦN TRẮC NGHIỆM";
-            }
-            lastWasEssay = isEssay;
-            return (
-              <QuestionBlock
-                key={`${item.source_question_id}_${idx}`}
-                item={item}
-                displayIndex={idx + 1}
-                showSectionHeader={showSectionHeader}
-                header={effectiveHeader}
-                sectionPoints={
-                  showSectionHeader === "PHẦN TỰ LUẬN"
-                    ? essayPoints
-                    : showSectionHeader === "PHẦN TRẮC NGHIỆM"
-                      ? mcqPoints || totalPoints
-                      : undefined
-                }
-              />
-            );
-          })}
-        </section>
+              <section className={page.isFirstPage ? "mt-2" : ""}>
+                {page.questions.map((q) => (
+                  <QuestionBlock
+                    key={`${q.item.source_question_id}_${q.displayIndex}`}
+                    item={q.item}
+                    displayIndex={q.displayIndex}
+                    showSectionHeader={q.showSectionHeader}
+                    header={effectiveHeader}
+                    extraDottedLines={q.extraDottedLines}
+                    sectionPoints={
+                      q.showSectionHeader === "PHẦN TỰ LUẬN"
+                        ? essayPoints
+                        : q.showSectionHeader === "PHẦN TRẮC NGHIỆM"
+                          ? mcqPoints || totalPoints
+                          : undefined
+                    }
+                  />
+                ))}
+              </section>
+            </div>
 
-        <footer
-          className="exam-question-block mt-4 pt-2 text-center font-bold tracking-wide text-slate-900"
-          style={{
-            fontSize: "13pt",
-            breakInside: "avoid",
-            pageBreakInside: "avoid",
-          }}
-        >
-          XIN CHÚA CHÚC LÀNH CHO EM !!!
-        </footer>
-      </article>
+            {page.isLastPage && (
+              <footer
+                className="exam-question-block mt-auto pt-4 text-center font-bold tracking-wide text-slate-900"
+                style={{
+                  fontSize: "13pt",
+                  breakInside: "avoid",
+                  pageBreakInside: "avoid",
+                }}
+              >
+                XIN CHÚA CHÚC LÀNH CHO EM !!!
+              </footer>
+            )}
+          </article>
+        ))}
+      </div>
     );
   }
 
@@ -514,35 +549,38 @@ export function ExamA4Document({
               <span>210 × 297 mm</span>
             </div>
             <div
-              className="mx-auto min-h-[297mm] w-full max-w-[210mm] bg-white px-[14mm] py-[11mm] text-slate-950 shadow-md"
+              className="mx-auto flex min-h-[297mm] w-full max-w-[210mm] flex-col justify-between bg-white px-[14mm] py-[11mm] text-slate-950 shadow-md"
               style={{ fontFamily: '"Times New Roman", Times, serif' }}
             >
-              {page.isFirstPage && (
-                <ExamHeaderBlock header={effectiveHeader} variantCount={variantCount} />
-              )}
+              <div>
+                {page.isFirstPage && (
+                  <ExamHeaderBlock header={effectiveHeader} variantCount={variantCount} />
+                )}
 
-              <div className={page.isFirstPage ? "mt-2" : ""}>
-                {page.questions.map((q) => (
-                  <QuestionBlock
-                    key={`${q.item.source_question_id}_${q.displayIndex}`}
-                    item={q.item}
-                    displayIndex={q.displayIndex}
-                    showSectionHeader={q.showSectionHeader}
-                    header={effectiveHeader}
-                    sectionPoints={
-                      q.showSectionHeader === "PHẦN TỰ LUẬN"
-                        ? essayPoints
-                        : q.showSectionHeader === "PHẦN TRẮC NGHIỆM"
-                          ? mcqPoints || totalPoints
-                          : undefined
-                    }
-                  />
-                ))}
+                <div className={page.isFirstPage ? "mt-2" : ""}>
+                  {page.questions.map((q) => (
+                    <QuestionBlock
+                      key={`${q.item.source_question_id}_${q.displayIndex}`}
+                      item={q.item}
+                      displayIndex={q.displayIndex}
+                      showSectionHeader={q.showSectionHeader}
+                      header={effectiveHeader}
+                      extraDottedLines={q.extraDottedLines}
+                      sectionPoints={
+                        q.showSectionHeader === "PHẦN TỰ LUẬN"
+                          ? essayPoints
+                          : q.showSectionHeader === "PHẦN TRẮC NGHIỆM"
+                            ? mcqPoints || totalPoints
+                            : undefined
+                      }
+                    />
+                  ))}
+                </div>
               </div>
 
               {page.isLastPage && (
                 <div
-                  className="mt-4 pt-2 text-center font-bold tracking-wide text-slate-900"
+                  className="mt-auto pt-4 text-center font-bold tracking-wide text-slate-900"
                   style={{ fontSize: "13pt" }}
                 >
                   XIN CHÚA CHÚC LÀNH CHO EM !!!
