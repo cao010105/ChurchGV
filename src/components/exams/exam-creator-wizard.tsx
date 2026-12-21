@@ -11,10 +11,13 @@ import type {
   TopicRecord,
 } from "@/types/domain";
 import type { BlueprintWithDetails } from "@/lib/services/blueprint-service";
+import type { StudyOutlineRecord } from "@/lib/services/outline-service";
 import type { QuestionListItem } from "@/lib/services/question-service";
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
 import { getFixedSystemSubjects } from "@/lib/constants/subjects";
-import { filterTopicsBySubject } from "@/lib/curriculum-filters";
+import { filterLessonsByClass } from "@/lib/curriculum-filters";
+import { detectHiepThongLevelFromLessons } from "@/lib/constants/hiep-thong-curriculum";
+import { LessonMultiSelector } from "@/components/shared/lesson-multi-selector";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -39,14 +42,14 @@ import {
 
 const WIZARD_STEPS = [
   { id: 1, title: "Ngành, Lớp & Môn" },
-  { id: 2, title: "Chọn Chủ đề" },
+  { id: 2, title: "Chọn Đề cương / Bài" },
   { id: 3, title: "Thiết lập đề" },
-  { id: 4, title: "Chọn / Sinh câu" },
+  { id: 4, title: "Chọn Ma trận / Câu" },
   { id: 5, title: "Xem trước & Tạo" },
 ] as const;
 
 const SELECTION_MODE_LABELS: Record<ExamSelectionMode, string> = {
-  AUTO: "Tự động theo Chủ đề",
+  AUTO: "Tự động theo Ma trận",
   MANUAL: "Chọn thủ công",
   HYBRID: "Kết hợp Ma trận",
 };
@@ -57,14 +60,16 @@ interface ExamCreatorWizardProps {
   lessons?: LessonRecord[];
   topics?: TopicRecord[];
   blueprints: BlueprintWithDetails[];
+  outlines?: StudyOutlineRecord[];
   approvedQuestions: QuestionListItem[];
 }
 
 export function ExamCreatorWizard({
   classes,
   subjects,
-  topics = [],
+  lessons = [],
   blueprints,
+  outlines = [],
   approvedQuestions,
 }: ExamCreatorWizardProps) {
   const router = useRouter();
@@ -77,7 +82,9 @@ export function ExamCreatorWizard({
   const [subjectId, setSubjectId] = useState(
     availableSubjects[0]?.id ?? "sub_giao_ly"
   );
-  const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
+  const [sourceMode, setSourceMode] = useState<"OUTLINE" | "LESSONS">("OUTLINE");
+  const [outlineId, setOutlineId] = useState("");
+  const [selectedLessonIds, setSelectedLessonIds] = useState<string[]>([]);
   const [questionCount, setQuestionCount] = useState("10");
   const [examType, setExamType] = useState<ExamType>("MIDTERM");
   const [examDate, setExamDate] = useState(
@@ -98,7 +105,22 @@ export function ExamCreatorWizard({
   const selectedClass = classes.find((c) => c.id === classId);
   const selectedSubject = availableSubjects.find((s) => s.id === subjectId);
   const selectedBlueprint = blueprints.find((b) => b.id === blueprintId);
-  const subjectTopics = filterTopicsBySubject(topics, subjectId);
+  const classAllLessons = filterLessonsByClass(lessons, classId);
+  const detectedHiepThongLevel =
+    departmentId && classId
+      ? detectHiepThongLevelFromLessons(classAllLessons)
+      : null;
+  const classSubjectLessons =
+    departmentId && classId
+      ? filterLessonsByClass(lessons, classId, subjectId)
+      : [];
+
+  const matchingOutlines = outlines.filter(
+    (o) =>
+      (!classId || o.class_id === classId) &&
+      (!subjectId || o.subject_id === subjectId)
+  );
+  const selectedOutline = outlines.find((o) => o.id === outlineId);
 
   const matchingBlueprints = blueprints.filter(
     (b) =>
@@ -106,22 +128,19 @@ export function ExamCreatorWizard({
       (!subjectId || b.subject_id === subjectId)
   );
 
-  // STRICT: Only APPROVED questions matching Class + Subject + selectedTopicIds!
-  const selectedTopicSet = new Set(selectedTopicIds);
+  // STRICT: Only APPROVED questions matching Class + Subject + Outline (or selected Lessons)!
+  const outlineQuestionSet = new Set(selectedOutline?.question_ids ?? []);
+  const selectedLessonSet = new Set(selectedLessonIds);
   const matchingApproved = approvedQuestions.filter((q) => {
     if (q.status !== "APPROVED") return false;
     if (classId && q.class_id !== classId) return false;
     if (subjectId && q.subject_id !== subjectId) return false;
-    if (selectedTopicSet.size === 0) return false;
-    return Boolean(q.topic_id) && selectedTopicSet.has(q.topic_id);
+    if (sourceMode === "OUTLINE") {
+      return Boolean(outlineId) && outlineQuestionSet.has(q.id);
+    }
+    if (selectedLessonSet.size === 0) return false;
+    return (q.lesson_ids ?? []).some((lid) => selectedLessonSet.has(lid));
   });
-
-  function toggleTopic(id: string) {
-    setSelectedTopicIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-    setSelectedQuestionIds([]);
-  }
 
   function toggleQuestion(id: string) {
     setSelectedQuestionIds((prev) =>
@@ -150,13 +169,17 @@ export function ExamCreatorWizard({
       }
     }
     if (step === 2) {
-      if (selectedTopicIds.length === 0) {
-        setError("Vui lòng chọn ít nhất một Chủ đề thuộc Môn học đã chọn để làm phạm vi ra đề.");
+      if (sourceMode === "OUTLINE" && !outlineId) {
+        setError("Vui lòng chọn một Đề cương Ôn tập (hoặc chuyển sang tab Chọn theo Bài học).");
+        return;
+      }
+      if (sourceMode === "LESSONS" && selectedLessonIds.length === 0) {
+        setError("Vui lòng chọn ít nhất một Bài học thuộc lớp đã chọn để làm phạm vi ra đề.");
         return;
       }
     }
     if (step === 4 && selectionMode === "MANUAL" && selectedQuestionIds.length === 0) {
-      setError("Chế độ Thủ công cần chọn ít nhất 1 câu hỏi đã duyệt thuộc các chủ đề đã chọn.");
+      setError("Chế độ Thủ công cần chọn ít nhất 1 câu hỏi đã duyệt.");
       return;
     }
     if (step === 4 && selectionMode === "HYBRID" && !blueprintId) {
@@ -164,6 +187,10 @@ export function ExamCreatorWizard({
       return;
     }
     if (step === 4 && selectionMode === "AUTO" && !blueprintId) {
+      if (sourceMode === "OUTLINE") {
+        setError("Khi rút đề từ Đề cương, vui lòng chọn Ma trận đề thi để hệ thống rút đúng số câu & điểm.");
+        return;
+      }
       const need = Number(questionCount) || 0;
       if (need <= 0) {
         setError("Vui lòng nhập số lượng câu hỏi muốn lấy ngẫu nhiên (> 0).");
@@ -171,7 +198,7 @@ export function ExamCreatorWizard({
       }
       if (matchingApproved.length < need) {
         setError(
-          `Không đủ câu hỏi đã duyệt trong các chủ đề đã chọn (cần ${need} câu, hiện có ${matchingApproved.length} câu). Hệ thống tuyệt đối không lấy câu hỏi ngoài phạm vi chủ đề đã chọn.`
+          `Không đủ câu hỏi đã duyệt trong các bài học đã chọn (cần ${need} câu, hiện có ${matchingApproved.length} câu).`
         );
         return;
       }
@@ -191,8 +218,11 @@ export function ExamCreatorWizard({
           department_id: departmentId,
           class_id: classId,
           subject_id: subjectId,
-          selected_topic_ids: selectedTopicIds,
-          require_topics: true,
+          outline_id: sourceMode === "OUTLINE" ? outlineId : "",
+          selected_lesson_ids: sourceMode === "LESSONS" ? selectedLessonIds : [],
+          require_lessons: sourceMode === "LESSONS",
+          selected_topic_ids: [],
+          require_topics: false,
           question_count: Number(questionCount) || 10,
           exam_type: examType,
           exam_date: examDate,
@@ -302,11 +332,15 @@ export function ExamCreatorWizard({
                       onDepartmentChange={(dept) => {
                         setDepartmentId(dept);
                         setClassId("");
+                        setOutlineId("");
+                        setSelectedLessonIds([]);
                         setSelectedQuestionIds([]);
                         setBlueprintId("");
                       }}
                       onClassChange={(cls) => {
                         setClassId(cls);
+                        setOutlineId("");
+                        setSelectedLessonIds([]);
                         setSelectedQuestionIds([]);
                         setBlueprintId("");
                       }}
@@ -314,18 +348,35 @@ export function ExamCreatorWizard({
                       required
                     />
                   </div>
+                  {departmentId && classId && (
+                    <div className="sm:col-span-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                      {detectedHiepThongLevel ? (
+                        <span>
+                          Lớp đang học:{" "}
+                          <strong>{detectedHiepThongLevel.name}</strong> (
+                          {classAllLessons.length} bài học)
+                        </span>
+                      ) : (
+                        <span className="text-amber-800">
+                          Lớp này chưa gắn chương trình Giáo Lý Hiệp Thông.
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div>
                     <label className="mb-1.5 block text-xs font-medium">
                       Môn học
                     </label>
                     <select
                       value={subjectId}
+                      disabled={!departmentId || !classId}
                       onChange={(e) => {
                         setSubjectId(e.target.value);
-                        setSelectedTopicIds([]);
+                        setOutlineId("");
+                        setSelectedLessonIds([]);
                         setSelectedQuestionIds([]);
                       }}
-                      className="h-10 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
+                      className="h-10 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                     >
                       {availableSubjects.map((s) => (
                         <option key={s.id} value={s.id}>
@@ -366,94 +417,126 @@ export function ExamCreatorWizard({
             {step === 2 && (
               <>
                 <CardHeader>
-                  <CardTitle>Bước 2: Chọn Chủ đề phạm vi ra đề *</CardTitle>
+                  <CardTitle>Bước 2: Chọn Nguồn câu hỏi (Đề cương hoặc Bài học) *</CardTitle>
                   <CardDescription>
-                    Hệ thống CHỈ lấy câu hỏi đã phê duyệt thuộc Môn{" "}
-                    <strong>{selectedSubject?.name ?? ""}</strong> và các Chủ đề
-                    bạn chọn bên dưới. Tuyệt đối không lấy câu hỏi ngoài phạm vi.
+                    Chọn Đề cương Ôn tập đã tạo (ví dụ: 20 Trắc nghiệm, 6 Tự luận,
+                    3 Câu Kinh) để khi sang bước chọn Ma trận, hệ thống rút ngẫu
+                    nhiên từ chính Đề cương này xuống đúng cấu trúc Ma trận.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {subjectTopics.length === 0 ? (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
-                      Môn <strong>{selectedSubject?.name}</strong> hiện chưa có Chủ đề nào. Vui lòng vào mục{" "}
-                      <a href="/curriculum" className="font-semibold underline">
-                        Chương trình học
-                      </a>{" "}
-                      để thêm Chủ đề.
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-slate-700">
-                          Danh sách Chủ đề ({selectedTopicIds.length}/{subjectTopics.length} đã chọn)
-                        </span>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSelectedTopicIds(subjectTopics.map((t) => t.id))
-                            }
-                            className="font-medium text-blue-700 hover:underline"
-                          >
-                            Chọn tất cả
-                          </button>
-                          <span className="text-slate-300">|</span>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedTopicIds([])}
-                            className="text-slate-500 hover:underline"
-                          >
-                            Bỏ chọn
-                          </button>
-                        </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSourceMode("OUTLINE");
+                        setSelectedQuestionIds([]);
+                      }}
+                      className={`rounded-lg border p-3 text-left text-xs transition-colors ${
+                        sourceMode === "OUTLINE"
+                          ? "border-blue-600 bg-blue-50 text-blue-950"
+                          : "border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="font-semibold">
+                        1. Rút từ Đề cương Ôn tập (Khuyên dùng)
                       </div>
-                      <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
-                        {subjectTopics.map((topic) => {
-                          const checked = selectedTopicSet.has(topic.id);
-                          const countInTopic = approvedQuestions.filter(
-                            (q) =>
-                              q.status === "APPROVED" &&
-                              q.class_id === classId &&
-                              q.subject_id === subjectId &&
-                              q.topic_id === topic.id
-                          ).length;
+                      <div className="mt-0.5 text-slate-600">
+                        Lấy đúng bộ câu hỏi trong Đề cương để rút theo Ma trận.
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSourceMode("LESSONS");
+                        setSelectedQuestionIds([]);
+                      }}
+                      className={`rounded-lg border p-3 text-left text-xs transition-colors ${
+                        sourceMode === "LESSONS"
+                          ? "border-blue-600 bg-blue-50 text-blue-950"
+                          : "border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="font-semibold">
+                        2. Chọn trực tiếp theo Bài học
+                      </div>
+                      <div className="mt-0.5 text-slate-600">
+                        Chọn các bài học Hiệp Thông của lớp để rút đề trực tiếp.
+                      </div>
+                    </button>
+                  </div>
+
+                  {sourceMode === "OUTLINE" ? (
+                    matchingOutlines.length === 0 ? (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
+                        Lớp <strong>{selectedClass?.name}</strong> – Môn{" "}
+                        <strong>{selectedSubject?.name}</strong> chưa có Đề
+                        cương Ôn tập nào. Hãy vào mục{" "}
+                        <a href="/outlines" className="font-semibold underline">
+                          Đề cương
+                        </a>{" "}
+                        để tạo Đề cương ngẫu nhiên trước, hoặc chuyển sang tab
+                        &ldquo;Chọn trực tiếp theo Bài học&rdquo;.
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {matchingOutlines.map((o) => {
+                          const checked = outlineId === o.id;
                           return (
                             <label
-                              key={topic.id}
-                              className={`flex cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
-                                checked ? "bg-blue-50/70" : "hover:bg-slate-50"
+                              key={o.id}
+                              className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3.5 text-xs ${
+                                checked
+                                  ? "border-blue-600 bg-blue-50/70"
+                                  : "border-slate-200 hover:bg-slate-50"
                               }`}
                             >
-                              <div className="flex items-center gap-2.5">
+                              <div className="flex items-center gap-3">
                                 <input
-                                  type="checkbox"
+                                  type="radio"
+                                  name="outline_id"
                                   checked={checked}
-                                  onChange={() => toggleTopic(topic.id)}
+                                  onChange={() => {
+                                    setOutlineId(o.id);
+                                    setSelectedQuestionIds([]);
+                                  }}
                                   className="h-4 w-4 accent-blue-700"
                                 />
-                                <span className="font-medium text-slate-800">
-                                  {topic.name}
-                                </span>
+                                <div>
+                                  <div className="font-semibold text-slate-900">
+                                    {o.title}
+                                  </div>
+                                  <div className="mt-0.5 text-slate-600">
+                                    {o.mcq_count} Trắc nghiệm • {o.essay_count}{" "}
+                                    Tự luận • {o.prayer_count} Câu Kinh (
+                                    {o.lesson_ids.length} bài học)
+                                  </div>
+                                </div>
                               </div>
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                  countInTopic > 0
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : "bg-slate-100 text-slate-500"
-                                }`}
-                              >
-                                {countInTopic} câu đã duyệt
-                              </span>
+                              <Badge variant="navy">
+                                {o.question_ids.length} câu
+                              </Badge>
                             </label>
                           );
                         })}
                       </div>
-                    </div>
+                    )
+                  ) : (
+                    <LessonMultiSelector
+                      classId={departmentId && classId ? classId : ""}
+                      lessons={classSubjectLessons}
+                      selectedLessonIds={selectedLessonIds}
+                      onChange={(nextIds) => {
+                        setSelectedLessonIds(nextIds);
+                        setSelectedQuestionIds([]);
+                      }}
+                      label="Chọn Bài học Hiệp Thông của lớp *"
+                      required
+                    />
                   )}
+
                   <div className="rounded-[var(--radius-md)] border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
-                    Tổng số câu hỏi đã phê duyệt khả dụng trong{" "}
-                    <strong>{selectedTopicIds.length} chủ đề đã chọn</strong>:{" "}
+                    Số câu hỏi đã phê duyệt khả dụng từ nguồn đã chọn:{" "}
                     <strong className="text-sm">{matchingApproved.length} câu</strong>
                   </div>
                 </CardContent>
@@ -540,10 +623,11 @@ export function ExamCreatorWizard({
             {step === 4 && (
               <>
                 <CardHeader>
-                  <CardTitle>Bước 4: Chọn chế độ &amp; câu hỏi thuộc Chủ đề đã chọn</CardTitle>
+                  <CardTitle>Bước 4: Chọn Ma trận đề thi &amp; Chế độ rút câu</CardTitle>
                   <CardDescription>
-                    Kho câu hỏi đã phê duyệt thuộc {selectedTopicIds.length} chủ đề đã chọn:{" "}
-                    <strong>{matchingApproved.length} câu</strong> (tuyệt đối không lấy ngoài phạm vi).
+                    {sourceMode === "OUTLINE" && selectedOutline
+                      ? `Đang rút từ Đề cương "${selectedOutline.title}" (${selectedOutline.mcq_count} Trắc nghiệm, ${selectedOutline.essay_count} Tự luận, ${selectedOutline.prayer_count} Câu Kinh).`
+                      : `Kho câu hỏi đã phê duyệt thuộc ${selectedLessonIds.length} bài học đã chọn: ${matchingApproved.length} câu.`}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -787,9 +871,11 @@ export function ExamCreatorWizard({
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-[var(--color-text-secondary)]">Chủ đề phạm vi:</span>
-                <span className="font-semibold text-blue-700">
-                  {selectedTopicIds.length} chủ đề
+                <span className="text-[var(--color-text-secondary)]">Nguồn câu hỏi:</span>
+                <span className="font-semibold text-blue-700 text-right">
+                  {sourceMode === "OUTLINE"
+                    ? selectedOutline?.title ?? "(Chưa chọn đề cương)"
+                    : `${selectedLessonIds.length} bài học`}
                 </span>
               </div>
               <div className="flex justify-between gap-2">

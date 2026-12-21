@@ -1,4 +1,9 @@
 import { BusinessRuleError } from "@/shared/domain/errors";
+import {
+  getQuestionCategoryGroup,
+  getQuestionGroupLabelFromType,
+  matchesBlueprintItemType,
+} from "@/lib/question-groups";
 import type {
   ExamBlueprintItemRecord,
   ExamSelectionMode,
@@ -31,17 +36,19 @@ export interface IQuestionSelectionStrategy {
 }
 
 function sectionForQuestion(q: QuestionRecord): string {
-  return q.question_type === "SHORT_ESSAY" || q.question_type === "LONG_ESSAY"
-    ? "PHẦN TỰ LUẬN"
-    : "PHẦN TRẮC NGHIỆM";
+  const group = getQuestionCategoryGroup(q.question_type);
+  if (group === "PRAYER") return "PHẦN CÂU KINH";
+  if (group === "ESSAY") return "PHẦN TỰ LUẬN";
+  return "PHẦN TRẮC NGHIỆM";
 }
 
 function matchesCell(q: QuestionRecord, item: ExamBlueprintItemRecord): boolean {
-  if (q.topic_id !== item.topic_id) return false;
-  if (q.difficulty_level !== item.difficulty_level) return false;
-  if (item.question_type !== "ANY" && q.question_type !== item.question_type)
-    return false;
-  return true;
+  const isGroupMatrix = !item.topic_id;
+  if (!isGroupMatrix) {
+    if (q.topic_id !== item.topic_id) return false;
+    if (q.difficulty_level !== item.difficulty_level) return false;
+  }
+  return matchesBlueprintItemType(q.question_type, item.question_type, isGroupMatrix);
 }
 
 export class ManualQuestionSelectionStrategy
@@ -133,14 +140,17 @@ export class MatrixBasedSelectionStrategy implements IQuestionSelectionStrategy 
         let candidates = ctx.officialPool.filter(
           (q) => !usedIds.has(q.id) && matchesCell(q, item)
         );
-        candidates = ctx.avoidRecentReuse
-          ? [...candidates].sort((a, b) => a.usage_count - b.usage_count)
-          : ExamSnapshotFactory.shuffle(candidates);
+        candidates = ExamSnapshotFactory.shuffle(candidates);
+        if (ctx.avoidRecentReuse) {
+          candidates = [...candidates].sort((a, b) => a.usage_count - b.usage_count);
+        }
 
         if (candidates.length < remainingNeeded) {
-          const topicName = ctx.topicNames.get(item.topic_id) ?? item.topic_id;
+          const label = !item.topic_id
+            ? `Loại "${getQuestionGroupLabelFromType(item.question_type)}"`
+            : `Chủ đề "${ctx.topicNames.get(item.topic_id) ?? item.topic_id}" – Mức độ ${item.difficulty_level}`;
           shortfalls.push(
-            `Chủ đề "${topicName}" – Mức độ ${item.difficulty_level} – Loại ${item.question_type}: thiếu ${
+            `${label}: thiếu ${
               remainingNeeded - candidates.length
             } câu (cần ${item.question_count}, có ${
               picked.length + candidates.length

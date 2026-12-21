@@ -12,6 +12,7 @@ import { QuestionSelectionStrategyFactory } from "@/modules/exams/domain/selecti
 import { ExamSnapshotFactory } from "@/modules/exams/domain/snapshot-factory";
 import { departmentClassService } from "@/modules/classes/application/department-class-service";
 import { questionSelectionService } from "@/modules/exams/application/question-selection-service";
+import { getStudyOutlineWithQuestions } from "@/lib/services/outline-service";
 import {
   assertValidHierarchyAndLessons,
   buildQuestionLessonMap,
@@ -127,6 +128,28 @@ export class ExamGeneratorService {
         q.subject_id === input.subject_id
     );
 
+    // STRICT Outline-Scoped Filtering: when creating exam from a Study Outline,
+    // ONLY draw from the questions inside that Study Outline!
+    let selectedOutlineTitle = "";
+    if (input.outline_id) {
+      const outline = await getStudyOutlineWithQuestions(active, input.outline_id);
+      if (outline.class_id !== input.class_id) {
+        throw new BusinessRuleError(
+          "Đề cương được chọn không thuộc Lớp học hiện tại.",
+          "OUTLINE_CLASS_MISMATCH"
+        );
+      }
+      if (outline.subject_id !== input.subject_id) {
+        throw new BusinessRuleError(
+          "Đề cương được chọn không thuộc Môn học hiện tại.",
+          "OUTLINE_SUBJECT_MISMATCH"
+        );
+      }
+      const outlineQSet = new Set(outline.question_ids);
+      officialPool = officialPool.filter((q) => outlineQSet.has(q.id));
+      selectedOutlineTitle = outline.title;
+    }
+
     // STRICT Lesson-Scoped Filtering: NEVER pick questions outside selected lessons!
     if (selectedLessons.length > 0) {
       officialPool = questionSelectionService.filterOfficialPoolByLessons({
@@ -179,6 +202,8 @@ export class ExamGeneratorService {
 
     let blueprintItems: ExamBlueprintItemRecord[] = [];
     let blueprintSnapshot: Record<string, unknown> = {
+      outline_id: input.outline_id || "",
+      outline_title: selectedOutlineTitle,
       selected_lesson_ids: selectedLessons.map((l) => l.id),
       selected_lesson_labels: selectedLessons.map((l) => formatLessonLabel(l)),
       selected_topic_ids: selectedTopics.map((t) => t.id),

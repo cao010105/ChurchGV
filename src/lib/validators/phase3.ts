@@ -56,9 +56,9 @@ export const createTopicSchema = z.object({
 });
 
 export const blueprintItemInputSchema = z.object({
-  topic_id: z.string().min(1, "Chọn chủ đề"),
+  topic_id: z.string().optional().default(""),
   lesson_id: z.string().optional().default(""),
-  difficulty_level: difficultyLevelSchema,
+  difficulty_level: difficultyLevelSchema.optional().default("REMEMBER"),
   question_type: z.union([questionTypeSchema, z.literal("ANY")]).default("ANY"),
   question_count: z.coerce.number().int().min(1, "Số câu mỗi dòng >= 1"),
   points_per_question: z.coerce.number().positive("Điểm mỗi câu > 0"),

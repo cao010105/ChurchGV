@@ -6,6 +6,10 @@ import { classesRepo, subjectsRepo } from "@/lib/db/repositories";
 import { DIFFICULTY_LABELS } from "@/lib/question-labels";
 import { formatQuestionTypeLabel } from "@/lib/ui/labels";
 import {
+  getQuestionGroupLabelFromType,
+  matchesBlueprintItemType,
+} from "@/lib/question-groups";
+import {
   assertPermission,
   AuthorizationError,
 } from "@/lib/rbac/authorization";
@@ -93,40 +97,40 @@ export function evaluateBlueprintMatrix(
 
   const cells: BlueprintCellCheck[] = items.map((item) => {
     difficultyCounts[item.difficulty_level] += item.question_count;
-    const topicName = topicMap.get(item.topic_id) ?? item.topic_id;
+    const isGroupMatrix = !item.topic_id;
+    const topicName = isGroupMatrix
+      ? getQuestionGroupLabelFromType(item.question_type)
+      : (topicMap.get(item.topic_id) ?? item.topic_id);
 
     const available = approvedQuestions.filter((q) => {
       if (q.class_id !== blueprint.class_id) return false;
       if (q.subject_id !== blueprint.subject_id) return false;
-      if (q.topic_id !== item.topic_id) return false;
-      if (q.difficulty_level !== item.difficulty_level) return false;
-      if (item.question_type !== "ANY" && q.question_type !== item.question_type)
+      if (!isGroupMatrix) {
+        if (q.topic_id !== item.topic_id) return false;
+        if (q.difficulty_level !== item.difficulty_level) return false;
+      }
+      if (!matchesBlueprintItemType(q.question_type, item.question_type, isGroupMatrix)) {
         return false;
+      }
       return true;
     }).length;
 
     const missing = Math.max(0, item.question_count - available);
     const diffLabel = DIFFICULTY_LABELS[item.difficulty_level] ?? item.difficulty_level;
-    const typeLabel = formatQuestionTypeLabel(item.question_type);
+    const typeLabel = isGroupMatrix
+      ? getQuestionGroupLabelFromType(item.question_type)
+      : formatQuestionTypeLabel(item.question_type);
     if (available === 0) {
-      const untaggedCount = approvedQuestions.filter(
-        (q) =>
-          q.class_id === blueprint.class_id &&
-          q.subject_id === blueprint.subject_id &&
-          !q.topic_id &&
-          q.difficulty_level === item.difficulty_level &&
-          (item.question_type === "ANY" || q.question_type === item.question_type)
-      ).length;
-      const hint =
-        untaggedCount > 0
-          ? ` (Lưu ý: hiện có ${untaggedCount} câu đã duyệt thuộc Lớp/Môn này nhưng chưa gắn Chủ đề — hãy cập nhật Chủ đề cho câu hỏi đó.)`
-          : "";
       errors.push(
-        `Chủ đề "${topicName}" (${diffLabel} – ${typeLabel}) chưa có câu hỏi nào được phê duyệt.${hint}`
+        isGroupMatrix
+          ? `Loại câu "${typeLabel}" chưa có câu hỏi nào được phê duyệt trong Lớp/Môn này.`
+          : `Chủ đề "${topicName}" (${diffLabel} – ${typeLabel}) chưa có câu hỏi nào được phê duyệt.`
       );
     } else if (missing > 0) {
       errors.push(
-        `Chủ đề "${topicName}" (${diffLabel} – ${typeLabel}) thiếu ${missing} câu hỏi đã duyệt (cần ${item.question_count}, hiện có ${available}).`
+        isGroupMatrix
+          ? `Loại câu "${typeLabel}" thiếu ${missing} câu hỏi đã duyệt (cần ${item.question_count}, hiện có ${available}).`
+          : `Chủ đề "${topicName}" (${diffLabel} – ${typeLabel}) thiếu ${missing} câu hỏi đã duyệt (cần ${item.question_count}, hiện có ${available}).`
       );
     }
 

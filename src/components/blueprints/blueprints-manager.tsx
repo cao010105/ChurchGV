@@ -10,10 +10,10 @@ import type {
   SubjectRecord,
   TopicRecord,
 } from "@/types/domain";
-import { filterTopicsByClass } from "@/lib/curriculum-filters";
+import { filterLessonsByClass } from "@/lib/curriculum-filters";
+import { detectHiepThongLevelFromLessons } from "@/lib/constants/hiep-thong-curriculum";
+import { getQuestionGroupLabelFromType } from "@/lib/question-groups";
 import type { BlueprintWithDetails } from "@/lib/services/blueprint-service";
-import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
-import { formatQuestionTypeLabel } from "@/lib/ui/labels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -87,16 +87,23 @@ export function BlueprintsManager({
     {
       topic_id: "",
       difficulty_level: "REMEMBER",
-      question_type: "ANY",
-      question_count: "5",
-      points_per_question: "1",
+      question_type: "SINGLE_CHOICE",
+      question_count: "10",
+      points_per_question: "0.5",
     },
     {
       topic_id: "",
       difficulty_level: "UNDERSTAND",
-      question_type: "ANY",
-      question_count: "5",
+      question_type: "SHORT_ESSAY",
+      question_count: "3",
       points_per_question: "1",
+    },
+    {
+      topic_id: "",
+      difficulty_level: "APPLY",
+      question_type: "PASSAGE_SCRIPTURE",
+      question_count: "1",
+      points_per_question: "2",
     },
   ]);
 
@@ -122,16 +129,23 @@ export function BlueprintsManager({
       {
         topic_id: "",
         difficulty_level: "REMEMBER",
-        question_type: "ANY",
-        question_count: "5",
-        points_per_question: "1",
+        question_type: "SINGLE_CHOICE",
+        question_count: "10",
+        points_per_question: "0.5",
       },
       {
         topic_id: "",
         difficulty_level: "UNDERSTAND",
-        question_type: "ANY",
-        question_count: "5",
+        question_type: "SHORT_ESSAY",
+        question_count: "3",
         points_per_question: "1",
+      },
+      {
+        topic_id: "",
+        difficulty_level: "APPLY",
+        question_type: "PASSAGE_SCRIPTURE",
+        question_count: "1",
+        points_per_question: "2",
       },
     ]);
   }
@@ -171,37 +185,23 @@ export function BlueprintsManager({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  const classTopics = filterTopicsByClass(topics, lessons, classId, subjectId);
-
-  function clearRowTopicsForNewSelection(nextClassId: string, nextSubjectId: string) {
-    const allowedIds = new Set(
-      filterTopicsByClass(topics, lessons, nextClassId, nextSubjectId).map(
-        (t) => t.id
-      )
-    );
-    setRows((prev) =>
-      prev.map((row) =>
-        row.topic_id && !allowedIds.has(row.topic_id)
-          ? { ...row, topic_id: "" }
-          : row
-      )
-    );
-  }
+  const classAllLessons = filterLessonsByClass(lessons, classId);
+  const detectedHiepThongLevel =
+    departmentId && classId
+      ? detectHiepThongLevelFromLessons(classAllLessons)
+      : null;
 
   function handleDepartmentChange(nextDeptId: string) {
     setDepartmentId(nextDeptId);
     setClassId("");
-    setRows((prev) => prev.map((row) => ({ ...row, topic_id: "" })));
   }
 
   function handleClassChange(nextClassId: string) {
     setClassId(nextClassId);
-    clearRowTopicsForNewSelection(nextClassId, subjectId);
   }
 
   function handleSubjectChange(nextSubjectId: string) {
     setSubjectId(nextSubjectId);
-    clearRowTopicsForNewSelection(classId, nextSubjectId);
   }
 
   const previewTotalQ = rows.reduce(
@@ -420,8 +420,9 @@ export function BlueprintsManager({
                 />
                 <select
                   value={subjectId}
+                  disabled={!departmentId || !classId}
                   onChange={(e) => handleSubjectChange(e.target.value)}
-                  className="h-10 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-sm"
+                  className="h-10 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                 >
                   {subjects.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -449,6 +450,20 @@ export function BlueprintsManager({
                 allClasses={classes}
                 required
               />
+
+              {departmentId && classId && (
+                <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                  {detectedHiepThongLevel ? (
+                    <span>
+                      Lớp đang học: <strong>{detectedHiepThongLevel.name}</strong> ({classAllLessons.length} bài học)
+                    </span>
+                  ) : (
+                    <span className="text-amber-800">
+                      Lớp này chưa gắn chương trình Giáo Lý Hiệp Thông.
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
@@ -488,11 +503,11 @@ export function BlueprintsManager({
                 </div>
               </div>
 
-              {/* Matrix Rows */}
+              {/* Matrix Rows: chỉ hiển thị Loại câu, Số câu và Số điểm */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase text-slate-500">
-                    Các dòng phân bổ ma trận
+                    Cấu hình Số câu và Số điểm theo loại câu hỏi
                   </span>
                   <Button
                     type="button"
@@ -502,10 +517,10 @@ export function BlueprintsManager({
                       setRows((prev) => [
                         ...prev,
                         {
-                          topic_id: classTopics[0]?.id ?? "",
+                          topic_id: "",
                           difficulty_level: "REMEMBER",
-                          question_type: "ANY",
-                          question_count: "1",
+                          question_type: "SINGLE_CHOICE",
+                          question_count: "5",
                           points_per_question: "1",
                         },
                       ])
@@ -516,153 +531,111 @@ export function BlueprintsManager({
                   </Button>
                 </div>
 
-                {!classId && (
+                {!departmentId || !classId ? (
                   <p className="text-xs text-amber-700">
-                    Vui lòng chọn Ngành và Lớp trước để tải danh sách chủ đề của lớp đó.
+                    Vui lòng chọn Ngành và Lớp trước khi lưu Ma trận đề thi.
                   </p>
-                )}
-                {classId && classTopics.length === 0 && (
-                  <p className="text-xs text-amber-700">
-                    Lớp này hiện chưa có chủ đề nào. Vui lòng vào Chương trình học → Chủ đề để thêm chủ đề gắn với bài học của lớp này.
-                  </p>
-                )}
+                ) : null}
 
-                {rows.map((r, idx) => (
-                  <div
-                    key={idx}
-                    className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5 sm:grid-cols-12"
-                  >
-                    <select
-                      value={r.topic_id}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((x, i) =>
-                            i === idx ? { ...x, topic_id: e.target.value } : x
-                          )
-                        )
-                      }
-                      disabled={!classId || classTopics.length === 0}
-                      required
-                      className="h-9 rounded-md border border-slate-300 bg-white px-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 sm:col-span-4"
+                <div className="hidden grid-cols-12 gap-2 px-2.5 text-[11px] font-semibold uppercase text-slate-500 sm:grid">
+                  <div className="sm:col-span-5">Loại câu hỏi</div>
+                  <div className="sm:col-span-2">Số câu</div>
+                  <div className="sm:col-span-2">Điểm / câu</div>
+                  <div className="sm:col-span-2">Thành tiền điểm</div>
+                  <div className="sm:col-span-1 text-right">Xóa</div>
+                </div>
+
+                {rows.map((r, idx) => {
+                  const rowPoints = Number(
+                    (
+                      (Number(r.question_count) || 0) *
+                      (Number(r.points_per_question) || 0)
+                    ).toFixed(2)
+                  );
+                  return (
+                    <div
+                      key={idx}
+                      className="grid items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5 sm:grid-cols-12"
                     >
-                      <option value="">
-                        {!classId
-                          ? "-- Vui lòng chọn lớp trước --"
-                          : classTopics.length === 0
-                            ? "-- Lớp này chưa có chủ đề --"
-                            : "-- Chọn Chủ đề --"}
-                      </option>
-                      {classTopics.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      value={r.difficulty_level}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((x, i) =>
-                            i === idx
-                              ? {
-                                  ...x,
-                                  difficulty_level: e.target
-                                    .value as DifficultyLevel,
-                                }
-                              : x
+                      <select
+                        value={r.question_type}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((x, i) =>
+                              i === idx
+                                ? {
+                                    ...x,
+                                    question_type: e.target.value as
+                                      | QuestionType
+                                      | "ANY",
+                                  }
+                                : x
+                            )
                           )
-                        )
-                      }
-                      className="h-9 rounded-md border border-slate-300 bg-white px-2 text-xs sm:col-span-2"
-                    >
-                      {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map(
-                        (k) => (
-                          <option key={k} value={k}>
-                            {DIFFICULTY_LABELS[k]}
-                          </option>
-                        )
-                      )}
-                    </select>
+                        }
+                        className="h-9 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium sm:col-span-5"
+                      >
+                        <option value="SINGLE_CHOICE">Trắc nghiệm</option>
+                        <option value="SHORT_ESSAY">Tự luận</option>
+                        <option value="PASSAGE_SCRIPTURE">Câu Kinh</option>
+                        <option value="ANY">Tất cả loại câu</option>
+                      </select>
 
-                    <select
-                      value={r.question_type}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((x, i) =>
-                            i === idx
-                              ? {
-                                  ...x,
-                                  question_type: e.target.value as
-                                    | QuestionType
-                                    | "ANY",
-                                }
-                              : x
+                      <Input
+                        type="number"
+                        min={1}
+                        value={r.question_count}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((x, i) =>
+                              i === idx
+                                ? { ...x, question_count: e.target.value }
+                                : x
+                            )
                           )
-                        )
-                      }
-                      className="h-9 rounded-md border border-slate-300 bg-white px-2 text-xs sm:col-span-3"
-                    >
-                      <option value="ANY">Bất kỳ loại câu</option>
-                      {(Object.keys(QUESTION_TYPE_LABELS) as QuestionType[]).map(
-                        (k) => (
-                          <option key={k} value={k}>
-                            {QUESTION_TYPE_LABELS[k]}
-                          </option>
-                        )
-                      )}
-                    </select>
+                        }
+                        className="h-9 text-xs sm:col-span-2"
+                        title="Số câu"
+                      />
 
-                    <Input
-                      type="number"
-                      min={1}
-                      value={r.question_count}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((x, i) =>
-                            i === idx
-                              ? { ...x, question_count: e.target.value }
-                              : x
+                      <Input
+                        type="number"
+                        step="0.25"
+                        min="0.25"
+                        value={r.points_per_question}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((x, i) =>
+                              i === idx
+                                ? { ...x, points_per_question: e.target.value }
+                                : x
+                            )
                           )
-                        )
-                      }
-                      className="h-9 text-xs sm:col-span-1"
-                      title="Số câu"
-                    />
+                        }
+                        className="h-9 text-xs sm:col-span-2"
+                        title="Điểm/câu"
+                      />
 
-                    <Input
-                      type="number"
-                      step="0.25"
-                      min="0.25"
-                      value={r.points_per_question}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((x, i) =>
-                            i === idx
-                              ? { ...x, points_per_question: e.target.value }
-                              : x
-                          )
-                        )
-                      }
-                      className="h-9 text-xs sm:col-span-1"
-                      title="Điểm/câu"
-                    />
+                      <div className="text-xs font-semibold text-blue-900 sm:col-span-2">
+                        {rowPoints} điểm
+                      </div>
 
-                    <div className="flex items-center justify-end sm:col-span-1">
-                      {rows.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRows((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="p-1.5 text-slate-400 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
+                      <div className="flex items-center justify-end sm:col-span-1">
+                        {rows.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRows((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="p-1.5 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -765,30 +738,15 @@ export function BlueprintsManager({
               </CardHeader>
 
               <CardContent className="space-y-4">
-                {/* Difficulty Ratio Bar */}
-                <div className="flex flex-wrap gap-2 text-xs">
-                  {(Object.keys(DIFFICULTY_LABELS) as DifficultyLevel[]).map(
-                    (lvl) => (
-                      <Badge key={lvl} variant="muted">
-                        {DIFFICULTY_LABELS[lvl]}:{" "}
-                        {bp.validation.difficultyRatios[lvl].count} câu (
-                        {bp.validation.difficultyRatios[lvl].percent}%)
-                      </Badge>
-                    )
-                  )}
-                </div>
-
-                {/* Matrix Cells Table */}
+                {/* Matrix Cells Table: chỉ hiển thị Loại câu, Số câu và Số điểm */}
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 uppercase text-slate-500">
-                        <th className="py-2 pr-3">Chủ đề</th>
-                        <th className="py-2 pr-3">Mức độ</th>
-                        <th className="py-2 pr-3">Loại câu</th>
-                        <th className="py-2 pr-3">Cần</th>
+                        <th className="py-2 pr-3">Loại câu hỏi</th>
+                        <th className="py-2 pr-3">Số câu</th>
                         <th className="py-2 pr-3">Kho đã duyệt</th>
-                        <th className="py-2 pr-3">Điểm</th>
+                        <th className="py-2 pr-3">Số điểm</th>
                         <th className="py-2">Kiểm tra</th>
                       </tr>
                     </thead>
@@ -796,19 +754,15 @@ export function BlueprintsManager({
                       {bp.validation.cells.map((cell) => (
                         <tr key={cell.itemId}>
                           <td className="py-2 pr-3 font-medium text-slate-900">
-                            {cell.topicName}
-                          </td>
-                          <td className="py-2 pr-3">
-                            {DIFFICULTY_LABELS[cell.difficultyLevel]}
-                          </td>
-                          <td className="py-2 pr-3">
-                            {formatQuestionTypeLabel(cell.questionType)}
+                            {getQuestionGroupLabelFromType(cell.questionType)}
                           </td>
                           <td className="py-2 pr-3 font-semibold">
-                            {cell.required}
+                            {cell.required} câu
                           </td>
-                          <td className="py-2 pr-3">{cell.availableApproved}</td>
-                          <td className="py-2 pr-3">{cell.points}đ</td>
+                          <td className="py-2 pr-3">{cell.availableApproved} câu</td>
+                          <td className="py-2 pr-3 font-semibold text-blue-900">
+                            {cell.points} điểm
+                          </td>
                           <td className="py-2">
                             {cell.missing === 0 ? (
                               <span className="inline-flex items-center gap-1 text-emerald-700">

@@ -9,6 +9,7 @@ export const generateExamSchema = z
     school_year_id: z.string().optional().default(""),
     term_id: z.string().optional().default(""),
     blueprint_id: z.string().optional().default(""),
+    outline_id: z.string().optional().default(""),
     selected_lesson_ids: z.array(z.string()).optional().default([]),
     require_lessons: z.boolean().optional().default(false),
     selected_topic_ids: z.array(z.string()).optional().default([]),
