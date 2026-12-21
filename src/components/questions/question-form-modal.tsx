@@ -12,10 +12,8 @@ import type {
 import type { QuestionListItem } from "@/lib/services/question-service";
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from "@/lib/question-labels";
 import { getFixedSystemSubjects } from "@/lib/constants/subjects";
-import {
-  filterLessonsByClass,
-  filterTopicsBySubject,
-} from "@/lib/curriculum-filters";
+import { filterLessonsByClass } from "@/lib/curriculum-filters";
+import { detectHiepThongLevelFromLessons } from "@/lib/constants/hiep-thong-curriculum";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -427,11 +425,12 @@ export function QuestionFormModal({
                   </label>
                   <select
                     value={subjectId}
+                    disabled={!departmentId || !classId}
                     onChange={(e) => {
                       setSubjectId(e.target.value);
                       setLessonIds([]);
                     }}
-                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                   >
                     {availableSubjects.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -441,10 +440,37 @@ export function QuestionFormModal({
                   </select>
                 </div>
 
+                {departmentId && classId && (() => {
+                  const classAllLessons = filterLessonsByClass(lessons, classId);
+                  const detectedLevel = detectHiepThongLevelFromLessons(classAllLessons);
+                  return (
+                    <div className="sm:col-span-2">
+                      {detectedLevel ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                          <span>
+                            Lớp đang học: <strong>{detectedLevel.name}</strong>
+                          </span>
+                          <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-800">
+                            {classAllLessons.length} bài học
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                          Lớp này chưa gắn chương trình Giáo Lý Hiệp Thông. Vui lòng kiểm tra ở mục Ngành &amp; Lớp học.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 <div className="sm:col-span-2">
                   <LessonMultiSelector
-                    classId={classId}
-                    lessons={filterLessonsByClass(lessons, classId, subjectId)}
+                    classId={departmentId && classId ? classId : ""}
+                    lessons={
+                      departmentId && classId
+                        ? filterLessonsByClass(lessons, classId, subjectId)
+                        : []
+                    }
                     selectedLessonIds={lessonIds}
                     onChange={(nextIds) => setLessonIds(nextIds)}
                     label="Bài học trong Giáo Lý Hiệp Thông đã gắn cho lớp *"

@@ -21,6 +21,7 @@ import {
 } from "@/lib/question-labels";
 import { formatContentGroupLabel } from "@/lib/ui/labels";
 import { filterLessonsByClass } from "@/lib/curriculum-filters";
+import { detectHiepThongLevelFromLessons } from "@/lib/constants/hiep-thong-curriculum";
 import { getFixedSystemSubjects } from "@/lib/constants/subjects";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -303,12 +304,14 @@ export function QuestionBankManager({
 
             <select
               value={lessonId}
-              disabled={!classId}
+              disabled={!departmentId || !classId}
               onChange={(e) => setLessonId(e.target.value)}
               className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
             >
               <option value="">
-                {!classId ? "Chọn Lớp để lọc Bài học" : "Tất cả Bài học của lớp"}
+                {!departmentId || !classId
+                  ? "Đã khóa — Chọn Ngành & Lớp trước"
+                  : "Tất cả Bài học của lớp"}
               </option>
               {availableLessons.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -418,6 +421,29 @@ export function QuestionBankManager({
               </Button>
             </div>
           </div>
+
+          {departmentId && classId && (() => {
+            const classAllLessons = filterLessonsByClass(lessons, classId);
+            const detectedLevel = detectHiepThongLevelFromLessons(classAllLessons);
+            return (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                {detectedLevel ? (
+                  <>
+                    <span>
+                      Lớp đang học: <strong>{detectedLevel.name}</strong>
+                    </span>
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-800">
+                      {classAllLessons.length} bài học
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-amber-800">
+                    Lớp này chưa gắn chương trình Giáo Lý Hiệp Thông.
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
 

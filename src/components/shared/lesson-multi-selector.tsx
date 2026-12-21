@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import type { LessonRecord } from "@/types/domain";
-import { CheckSquare, Search, Square, X } from "lucide-react";
+import { CheckSquare, Lock, Search, Square, X } from "lucide-react";
 
 export interface LessonStatBadge {
   total: number;
@@ -112,8 +112,11 @@ export function LessonMultiSelector({
       </div>
 
       {!classId ? (
-        <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
-          Vui lòng chọn Ngành và Lớp trước để tải danh sách Bài học.
+        <div className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-100 px-3 py-2.5 text-xs text-slate-500">
+          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <span>
+            Đã khóa — Vui lòng chọn Ngành và Lớp trước để hiển thị đúng bài học Hiệp Thông của lớp đó.
+          </span>
         </div>
       ) : activeLessons.length === 0 ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">

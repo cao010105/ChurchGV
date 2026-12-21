@@ -292,3 +292,29 @@ export function getHiepThongLevel(level: number): HiepThongLevelSpec | undefined
   return HIEP_THONG_LEVELS.find((item) => item.level === level);
 }
 
+/**
+ * Xác định lớp đang học Giáo Lý Hiệp Thông cấp mấy dựa trên danh sách bài học của lớp đó.
+ */
+export function detectHiepThongLevelFromLessons(
+  classLessons: Array<{ title?: string; chapter_name?: string; code?: string }>
+): HiepThongLevelSpec | null {
+  for (const lesson of classLessons) {
+    const chapterMatch = lesson.chapter_name?.match(/Giáo Lý Hiệp Thông\s+(\d+)/i);
+    if (chapterMatch) {
+      const found = getHiepThongLevel(Number(chapterMatch[1]));
+      if (found) return found;
+    }
+    const titleMatch = lesson.title?.match(/^HT\s+(\d+)\s*-/i);
+    if (titleMatch) {
+      const found = getHiepThongLevel(Number(titleMatch[1]));
+      if (found) return found;
+    }
+    const codeMatch = lesson.code?.match(/^HT(\d+)_/i);
+    if (codeMatch) {
+      const found = getHiepThongLevel(Number(codeMatch[1]));
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
