@@ -63,22 +63,22 @@ function estimateQuestionHeightMm(
 ): number {
   const stemScale = stemSize / 13;
   const optScale = optSize / 12;
-  const charsPerStemLine = Math.max(50, Math.round(72 * (13 / stemSize)));
-  const charsPerOptCol = Math.max(24, Math.round(34 * (12 / optSize)));
+  const charsPerStemLine = Math.max(54, Math.round(82 * (13 / stemSize)));
+  const charsPerOptCol = Math.max(28, Math.round(40 * (12 / optSize)));
 
   const stemChars = (q.snapshot.stem_html ?? "").length;
   const stemLines = Math.max(1, Math.ceil((stemChars + 10) / charsPerStemLine));
-  let mm = stemLines * (5.6 * stemScale) + (stemSize <= 11 ? 2.2 : 3.2);
+  let mm = stemLines * (5.4 * stemScale) + (stemSize <= 11 ? 1.8 : 2.6);
 
   if (q.snapshot.passage_text) {
     const pLines = Math.max(1, Math.ceil(q.snapshot.passage_text.length / charsPerStemLine));
-    mm += pLines * (4.8 * optScale) + 2.5;
+    mm += pLines * (4.6 * optScale) + 2.0;
   }
 
   if (isEssayOrPrayerQuestion(q)) {
     const lines = getDottedLineCount(q);
-    const lineMm = stemSize <= 11 ? 5.2 : stemSize === 12 ? 5.8 : 6.4;
-    mm += lines * lineMm + 2.0;
+    const lineMm = stemSize <= 11 ? 4.8 : stemSize === 12 ? 5.4 : 6.0;
+    mm += lines * lineMm + 1.8;
   } else {
     const optRows = Math.ceil(q.snapshot.options.length / 2);
     const maxOptLen = Math.max(
@@ -86,8 +86,8 @@ function estimateQuestionHeightMm(
       ...q.snapshot.options.map((o) => (o.content_html ?? "").length)
     );
     const rowHeight =
-      maxOptLen > charsPerOptCol ? 9.4 * optScale : 5.2 * optScale;
-    mm += optRows * rowHeight + (optSize <= 11 ? 1.4 : 2.0);
+      maxOptLen > charsPerOptCol ? 8.6 * optScale : 4.8 * optScale;
+    mm += optRows * rowHeight + (optSize <= 11 ? 1.2 : 1.6);
   }
 
   return mm;
@@ -101,7 +101,7 @@ export interface A4PageChunk {
 }
 
 /**
- * Splits questions into clean A4 pages (usable height ~272mm with 11mm top/bottom margins).
+ * Splits questions into clean A4 pages (usable height ~275mm with 11mm top/bottom margins).
  * Scales dynamically with font sizes so shrinking text pulls questions from Page 2 up to Page 1,
  * prioritizing fitting into 1 double-sided sheet (2 pages) whenever possible.
  */
@@ -111,10 +111,10 @@ export function paginateExamForA4(
   stemSize = 13,
   optSize = 12
 ): A4PageChunk[] {
-  const PAGE_USABLE_MM = 272;
-  const HEADER_MM = hasInstructions ? 62 : 56;
-  const FOOTER_MM = 12;
-  const SECTION_HEADER_MM = stemSize <= 11 ? 7.5 : 8.5;
+  const PAGE_USABLE_MM = 275;
+  const HEADER_MM = hasInstructions ? 60 : 54;
+  const FOOTER_MM = 11;
+  const SECTION_HEADER_MM = stemSize <= 11 ? 7.0 : 8.0;
 
   const pages: A4PageChunk[] = [];
   let current: A4PageChunk["questions"] = [];
@@ -388,12 +388,48 @@ export function ExamA4Document({
       .toFixed(2)
   );
 
-  const pages = paginateExamForA4(
+  const reqStem = header.stem_font_size ?? 13;
+  const reqOpt = header.option_font_size ?? 12;
+  let effectiveStem = reqStem;
+  let effectiveOpt = reqOpt;
+  let pages = paginateExamForA4(
     orderedQuestions,
     Boolean(header.instructions),
-    header.stem_font_size ?? 13,
-    header.option_font_size ?? 12
+    effectiveStem,
+    effectiveOpt
   );
+
+  // Prioritize fitting into 1 double-sided sheet (2 pages) for all variants (001, 002, 003, 004...)
+  if (pages.length === 3) {
+    for (const step of [1, 2]) {
+      const tryStem = Math.max(11, reqStem - step);
+      const tryOpt = Math.max(10, reqOpt - step);
+      const tryPages = paginateExamForA4(
+        orderedQuestions,
+        Boolean(header.instructions),
+        tryStem,
+        tryOpt
+      );
+      if (tryPages.length <= 2) {
+        effectiveStem = tryStem;
+        effectiveOpt = tryOpt;
+        pages = tryPages;
+        break;
+      }
+    }
+  }
+
+  const effectiveHeader: ExamHeaderConfig =
+    effectiveStem !== reqStem || effectiveOpt !== reqOpt
+      ? {
+          ...header,
+          stem_font_size: effectiveStem,
+          option_font_size: effectiveOpt,
+        }
+      : header;
+
+  const autoFittedToOneSheet =
+    effectiveStem !== reqStem || effectiveOpt !== reqOpt;
   const totalSheets = Math.ceil(pages.length / 2);
 
   if (mode === "print") {
@@ -403,7 +439,7 @@ export function ExamA4Document({
         className="a4-print-sheet mx-auto min-h-[297mm] w-full bg-white px-[14mm] py-[11mm] text-slate-950 shadow-md print:shadow-none"
         style={{ fontFamily: '"Times New Roman", Times, serif' }}
       >
-        <ExamHeaderBlock header={header} variantCount={variantCount} />
+        <ExamHeaderBlock header={effectiveHeader} variantCount={variantCount} />
 
         <section className="mt-2">
           {orderedQuestions.map((item, idx) => {
@@ -419,7 +455,7 @@ export function ExamA4Document({
                 item={item}
                 displayIndex={idx + 1}
                 showSectionHeader={showSectionHeader}
-                header={header}
+                header={effectiveHeader}
                 sectionPoints={
                   showSectionHeader === "PHẦN TỰ LUẬN"
                     ? essayPoints
@@ -451,10 +487,15 @@ export function ExamA4Document({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
         <span className="font-medium">
-          Khổ A4 (210 × 297 mm) • Times New Roman (Câu hỏi {header.stem_font_size ?? 13}pt, A/B/C/D {header.option_font_size ?? 12}pt) •{" "}
+          Khổ A4 (210 × 297 mm) • Times New Roman (Câu hỏi {effectiveStem}pt, A/B/C/D {effectiveOpt}pt) •{" "}
           <strong className="text-blue-700">
             {pages.length} trang ({totalSheets} tờ in 2 mặt)
           </strong>
+          {autoFittedToOneSheet && (
+            <span className="ml-1.5 text-emerald-700">
+              (Đã tự động cân chỉnh vừa 1 tờ 2 mặt)
+            </span>
+          )}
         </span>
         <span className="text-slate-500">
           Tự động đẩy trọn câu sang trang mới - không cắt đôi đáp án
@@ -477,7 +518,7 @@ export function ExamA4Document({
               style={{ fontFamily: '"Times New Roman", Times, serif' }}
             >
               {page.isFirstPage && (
-                <ExamHeaderBlock header={header} variantCount={variantCount} />
+                <ExamHeaderBlock header={effectiveHeader} variantCount={variantCount} />
               )}
 
               <div className={page.isFirstPage ? "mt-2" : ""}>
@@ -487,7 +528,7 @@ export function ExamA4Document({
                     item={q.item}
                     displayIndex={q.displayIndex}
                     showSectionHeader={q.showSectionHeader}
-                    header={header}
+                    header={effectiveHeader}
                     sectionPoints={
                       q.showSectionHeader === "PHẦN TỰ LUẬN"
                         ? essayPoints
