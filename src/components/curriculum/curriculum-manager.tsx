@@ -1,10 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { CalendarRange, Pencil, Trash2, X } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 import type {
   ClassRecord,
-  ContentGroup,
   LessonRecord,
   SchoolYearRecord,
   SubjectRecord,
@@ -19,50 +18,24 @@ import {
   Pagination,
   paginateItems,
 } from "@/components/ui/pagination";
-import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
 import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
 import { GuidePanel } from "@/components/shared/guide-panel";
 import { HiepThongPresetPanel } from "@/components/curriculum/hiep-thong-preset-panel";
 import { PAGE_GUIDES } from "@/lib/constants/page-guides";
-import { formatContentGroupLabel } from "@/lib/ui/labels";
-import { filterLessonsByClass } from "@/lib/curriculum-filters";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 
-function addDaysIso(isoDate: string, days: number): string {
-  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return "";
-  const [y, m, d] = isoDate.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + days));
-  const yy = dt.getUTCFullYear();
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(dt.getUTCDate()).padStart(2, "0");
-  return `${yy}-${mm}-${dd}`;
-}
-
-function midpointIso(startIso: string, endIso: string): string {
-  if (!startIso || !endIso) return startIso;
-  const s = Date.parse(`${startIso}T00:00:00Z`);
-  const e = Date.parse(`${endIso}T00:00:00Z`);
-  if (Number.isNaN(s) || Number.isNaN(e) || e <= s) return startIso;
-  const mid = new Date(Math.floor((s + e) / 2));
-  const yy = mid.getUTCFullYear();
-  const mm = String(mid.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(mid.getUTCDate()).padStart(2, "0");
-  return `${yy}-${mm}-${dd}`;
-}
-
 interface CurriculumManagerProps {
   initialSchoolYears: SchoolYearRecord[];
-  initialTerms: TermRecord[];
-  initialLessons: LessonRecord[];
-  initialTopics: TopicRecord[];
-  classes: ClassRecord[];
-  subjects: SubjectRecord[];
+  initialTerms?: TermRecord[];
+  initialLessons?: LessonRecord[];
+  initialTopics?: TopicRecord[];
+  classes?: ClassRecord[];
+  subjects?: SubjectRecord[];
   canCreate: boolean;
   canEdit: boolean;
   canDelete: boolean;
@@ -70,23 +43,12 @@ interface CurriculumManagerProps {
 
 export function CurriculumManager({
   initialSchoolYears,
-  initialTerms,
-  initialLessons,
-  initialTopics,
-  classes,
-  subjects,
   canCreate,
   canEdit,
   canDelete,
 }: CurriculumManagerProps) {
-  const [tab, setTab] = useState<"years" | "lessons" | "topics">("lessons");
   const [schoolYears, setSchoolYears] = useState(initialSchoolYears);
-  const [terms, setTerms] = useState(initialTerms);
-  const [lessons, setLessons] = useState(initialLessons);
-  const [topics, setTopics] = useState(initialTopics);
   const [yearsPage, setYearsPage] = useState(1);
-  const [termsPage, setTermsPage] = useState(1);
-  const [topicsPage, setTopicsPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -99,183 +61,16 @@ export function CurriculumManager({
   const [yrStart, setYrStart] = useState("2026-09-01");
   const [yrEnd, setYrEnd] = useState("2027-05-31");
 
-  // Auto-prompt Term 1 -> Term 2 modal after creating a School Year
-  const [promptYear, setPromptYear] = useState<SchoolYearRecord | null>(null);
-  const [promptTerm1Start, setPromptTerm1Start] = useState("");
-  const [promptTerm1End, setPromptTerm1End] = useState("");
-  const [promptError, setPromptError] = useState<string | null>(null);
-
-  // Term form + edit state
-  const [editingTermId, setEditingTermId] = useState<string | null>(null);
-  const [termYearId, setTermYearId] = useState(initialSchoolYears[0]?.id ?? "");
-  const [termName, setTermName] = useState("Học kỳ 1");
-  const [termStart, setTermStart] = useState("2026-09-01");
-  const [termEnd, setTermEnd] = useState("2027-01-15");
-
-  // Topic form + edit state (Hierarchical Ngành → Lớp → Bài học)
-  const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
-  const [topDeptId, setTopDeptId] = useState("");
-  const [topClassId, setTopClassId] = useState("");
-  const [topSubjectId, setTopSubjectId] = useState(subjects[0]?.id ?? "");
-  const [topLessonId, setTopLessonId] = useState("");
-  const [topCode, setTopCode] = useState("");
-  const [topName, setTopName] = useState("");
-  const [topGroup, setTopGroup] = useState<ContentGroup>("DOCTRINE");
-  const [topOutline, setTopOutline] = useState("");
-  const [topMemorize, setTopMemorize] = useState("");
-
-  const classMap = new Map(classes.map((c) => [c.id, c.name]));
-  const classById = new Map(classes.map((c) => [c.id, c]));
-  const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
-  const yearMap = new Map(schoolYears.map((y) => [y.id, y.name]));
-  const lessonById = new Map(lessons.map((l) => [l.id, l]));
-  const lessonMap = new Map(lessons.map((l) => [l.id, l.title]));
-  const filteredTopicLessons = filterLessonsByClass(
-    lessons,
-    topClassId,
-    topSubjectId
-  );
-
   const pagedYears = paginateItems(schoolYears, yearsPage, DEFAULT_PAGE_SIZE);
-  const pagedTerms = paginateItems(terms, termsPage, DEFAULT_PAGE_SIZE);
-  const pagedTopics = paginateItems(topics, topicsPage, DEFAULT_PAGE_SIZE);
 
   async function refresh() {
     const res = await fetch("/api/curriculum");
     if (res.ok) {
       const data = await res.json();
-      setSchoolYears(data.schoolYears);
-      setTerms(data.terms);
-      setLessons(data.lessons);
-      setTopics(data.topics);
-      if (!termYearId && data.schoolYears[0]) {
-        setTermYearId(data.schoolYears[0].id);
-      }
+      setSchoolYears(data.schoolYears ?? []);
     }
   }
 
-  async function postEntity<T = unknown>(
-    entity: string,
-    data: unknown,
-    okMessage: string
-  ): Promise<{ ok: boolean; json?: T }> {
-    setError(null);
-    setSuccess(null);
-    setSaving(true);
-    try {
-      const res = await fetch("/api/curriculum", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ entity, data }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        const msg = json.details?.[0]?.message ?? json.error ?? "Lưu thất bại.";
-        setError(msg);
-        notifyError({
-          title: "Không thể lưu dữ liệu",
-          message: msg,
-          nextStepText: "Dữ liệu trên biểu mẫu vẫn được giữ nguyên.",
-        });
-        return { ok: false };
-      }
-      setSuccess(okMessage);
-      if (entity !== "school_year") {
-        notifySuccess({
-          title: "Lưu thành công!",
-          message: okMessage,
-          statusText: "Dữ liệu chương trình học đã được lưu vào hệ thống.",
-        });
-      }
-      await refresh();
-      return { ok: true, json };
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function patchEntity(
-    entity: string,
-    id: string,
-    data: unknown,
-    okMessage: string
-  ): Promise<boolean> {
-    setError(null);
-    setSuccess(null);
-    setSaving(true);
-    try {
-      const res = await fetch("/api/curriculum", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ entity, id, data }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        const msg =
-          json.details?.[0]?.message ?? json.error ?? "Cập nhật thất bại.";
-        setError(msg);
-        notifyError({ title: "Cập nhật thất bại", message: msg });
-        return false;
-      }
-      setSuccess(okMessage);
-      notifySuccess({
-        title: "Cập nhật thành công!",
-        message: okMessage,
-        statusText: "Thay đổi đã được lưu vào hệ thống.",
-      });
-      await refresh();
-      return true;
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function deleteEntity(
-    entity: string,
-    id: string,
-    label: string
-  ): Promise<boolean> {
-    const ok = await confirm({
-      title: "Xác nhận xóa dữ liệu",
-      message: `Bạn có chắc chắn muốn xóa ${label} này không? Thao tác này không thể hoàn tác.`,
-      confirmLabel: "Xóa ngay",
-      cancelLabel: "Hủy bỏ",
-      variant: "destructive",
-    });
-    if (!ok) {
-      return false;
-    }
-    setError(null);
-    setSuccess(null);
-    setSaving(true);
-    try {
-      const res = await fetch("/api/curriculum", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ entity, id }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        const msg = json.error ?? `Không thể xóa ${label}.`;
-        setError(msg);
-        notifyError({ title: "Không thể xóa", message: msg });
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        return false;
-      }
-      setSuccess(`Đã xóa ${label}.`);
-      notifySuccess({
-        title: "Đã xóa thành công!",
-        message: `Đã xóa ${label} khỏi chương trình học.`,
-        statusText: "Dữ liệu đã được cập nhật.",
-      });
-      await refresh();
-      return true;
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // --- Form Reset & Edit Starters ---
   function resetYearForm() {
     setEditingYearId(null);
     setYrCode("2026-2027");
@@ -293,120 +88,100 @@ export function CurriculumManager({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function resetTermForm() {
-    setEditingTermId(null);
-    setTermName("Học kỳ 1");
-    setTermStart("2026-09-01");
-    setTermEnd("2027-01-15");
-  }
-
-  function startEditTerm(t: TermRecord) {
-    setEditingTermId(t.id);
-    setTermYearId(t.school_year_id);
-    setTermName(t.name);
-    setTermStart(t.start_date);
-    setTermEnd(t.end_date);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function resetTopicForm() {
-    setEditingTopicId(null);
-    setTopCode("");
-    setTopName("");
-    setTopGroup("DOCTRINE");
-    setTopOutline("");
-    setTopMemorize("");
-  }
-
-  function startEditTopic(t: TopicRecord) {
-    const lesson = t.lesson_id ? lessonById.get(t.lesson_id) : undefined;
-    const cls = lesson ? classById.get(lesson.class_id) : undefined;
-    setEditingTopicId(t.id);
-    setTopDeptId(cls?.parent_id ?? "");
-    setTopClassId(lesson?.class_id ?? "");
-    setTopSubjectId(t.subject_id);
-    setTopLessonId(t.lesson_id);
-    setTopCode(t.code);
-    setTopName(t.name);
-    setTopGroup(t.content_group);
-    setTopOutline(t.outline_notes);
-    setTopMemorize(t.memorize_points);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  async function handleCreateTermPair(e: React.FormEvent) {
+  async function handleSaveYear(e: React.FormEvent) {
     e.preventDefault();
-    if (!promptYear) return;
-    setPromptError(null);
-    if (promptTerm1Start < promptYear.start_date) {
-      setPromptError(
-        `Ngày bắt đầu Học kỳ 1 không được trước ngày bắt đầu năm học (${promptYear.start_date}).`
-      );
-      return;
-    }
-    if (promptTerm1End < promptTerm1Start) {
-      setPromptError("Ngày kết thúc Học kỳ 1 phải sau hoặc bằng ngày bắt đầu.");
-      return;
-    }
-    if (promptTerm1End >= promptYear.end_date) {
-      setPromptError(
-        `Ngày kết thúc Học kỳ 1 phải trước ngày cuối năm học (${promptYear.end_date}) để Học kỳ 2 nối tiếp.`
-      );
-      return;
-    }
+    setError(null);
+    setSuccess(null);
+    setSaving(true);
+    try {
+      const payload = {
+        code: yrCode,
+        name: yrName,
+        start_date: yrStart,
+        end_date: yrEnd,
+      };
 
-    const res = await postEntity(
-      "term_pair",
-      {
-        school_year_id: promptYear.id,
-        term1_name: "Học kỳ 1",
-        term2_name: "Học kỳ 2",
-        term1_start_date: promptTerm1Start,
-        term1_end_date: promptTerm1End,
-      },
-      `Đã tạo Học kỳ 1 (${promptTerm1Start} → ${promptTerm1End}) và tự động nối tiếp Học kỳ 2 (${addDaysIso(promptTerm1End, 1)} → ${promptYear.end_date}).`
-    );
-    if (res.ok) {
-      setPromptYear(null);
+      const res = await fetch("/api/curriculum", {
+        method: editingYearId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          editingYearId
+            ? { entity: "school_year", id: editingYearId, data: payload }
+            : { entity: "school_year", data: payload }
+        ),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        const msg = json.details?.[0]?.message ?? json.error ?? "Lưu thất bại.";
+        setError(msg);
+        notifyError({ title: "Không thể lưu năm học", message: msg });
+        return;
+      }
+
+      const msg = editingYearId
+        ? `Đã cập nhật năm học "${yrName}".`
+        : `Đã thêm năm học "${yrName}".`;
+      setSuccess(msg);
+      notifySuccess({ title: "Lưu năm học thành công!", message: msg });
+      resetYearForm();
+      await refresh();
+    } finally {
+      setSaving(false);
     }
   }
 
-  const promptTerm2Start = addDaysIso(promptTerm1End, 1);
+  async function handleDeleteYear(y: SchoolYearRecord) {
+    const ok = await confirm({
+      title: "Xác nhận xóa năm học",
+      message: `Bạn có chắc chắn muốn xóa năm học "${y.name}" không?`,
+      confirmLabel: "Xóa ngay",
+      cancelLabel: "Hủy bỏ",
+      variant: "destructive",
+    });
+    if (!ok) return;
+
+    setError(null);
+    setSuccess(null);
+    setSaving(true);
+    try {
+      const res = await fetch("/api/curriculum", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entity: "school_year", id: y.id }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        const msg = json.error ?? "Không thể xóa năm học.";
+        setError(msg);
+        notifyError({ title: "Không thể xóa năm học", message: msg });
+        return;
+      }
+      if (editingYearId === y.id) resetYearForm();
+      setSuccess(`Đã xóa năm học "${y.name}".`);
+      notifySuccess({
+        title: "Đã xóa năm học!",
+        message: `Đã xóa năm học "${y.name}".`,
+      });
+      await refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
-          Quản lý Chương trình học
+          Chương trình Học &amp; Năm học
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Quản lý Năm học, Học kỳ, Bài học (Kinh Thánh, nhân vật, sự kiện) và
-          Chủ đề liên kết trực tiếp với Ngân hàng câu hỏi &amp; Ma trận đề thi.
+          Quản lý Năm học và tra cứu Chương trình chuẩn cố định Giáo Lý Hiệp
+          Thông 1 – 12. Việc gắn chương trình cho từng Lớp được thực hiện tại
+          mục Ngành &amp; Lớp học.
         </p>
       </div>
 
       <GuidePanel {...PAGE_GUIDES.curriculum} />
-
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        {[
-          { id: "lessons", label: `Bài học (${lessons.length})` },
-          { id: "topics", label: `Chủ đề (${topics.length})` },
-          {
-            id: "years",
-            label: `Năm học & Học kỳ (${schoolYears.length} / ${terms.length})`,
-          },
-        ].map((t) => (
-          <Button
-            key={t.id}
-            size="sm"
-            variant={tab === t.id ? "default" : "outline"}
-            onClick={() => setTab(t.id as typeof tab)}
-          >
-            {t.label}
-          </Button>
-        ))}
-      </div>
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
@@ -419,502 +194,122 @@ export function CurriculumManager({
         </div>
       )}
 
-      {/* Modal hỏi tạo Học kỳ 1 -> tự động nối tiếp Học kỳ 2 */}
-      {promptYear && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                  <CalendarRange className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">
-                    Tạo Học kỳ 1 cho {promptYear.name}?
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Năm học: {promptYear.start_date} → {promptYear.end_date}
-                  </p>
-                </div>
-              </div>
-              <button
+      {/* Fixed Read-Only Giáo Lý Hiệp Thông 1-12 Reference */}
+      <HiepThongPresetPanel />
+
+      {/* School Year Management */}
+      {(canCreate || (editingYearId && canEdit)) && (
+        <Card>
+          <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
+            <CardTitle>
+              {editingYearId ? "Chỉnh sửa Năm học" : "Thêm Năm học mới"}
+            </CardTitle>
+            {editingYearId && (
+              <Button
                 type="button"
-                onClick={() => setPromptYear(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                size="sm"
+                variant="outline"
+                onClick={resetYearForm}
               >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <p className="mt-3 text-sm text-slate-600">
-              Nhập thời gian <strong>Học kỳ 1</strong> bên dưới. Hệ thống sẽ tự
-              động tạo <strong>Học kỳ 2</strong> nối tiếp từ ngày tiếp theo cho
-              đến ngày cuối cùng của năm học ({promptYear.end_date}).
-            </p>
-
-            {promptError && (
-              <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">
-                {promptError}
-              </div>
+                <X className="h-3.5 w-3.5" />
+                Hủy sửa
+              </Button>
             )}
-
-            <form onSubmit={handleCreateTermPair} className="mt-4 space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Ngày bắt đầu Học kỳ 1 *
-                  </label>
-                  <Input
-                    type="date"
-                    value={promptTerm1Start}
-                    min={promptYear.start_date}
-                    max={promptYear.end_date}
-                    onChange={(e) => setPromptTerm1Start(e.target.value)}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Ngày kết thúc Học kỳ 1 *
-                  </label>
-                  <Input
-                    type="date"
-                    value={promptTerm1End}
-                    min={promptTerm1Start || promptYear.start_date}
-                    max={addDaysIso(promptYear.end_date, -1)}
-                    onChange={(e) => setPromptTerm1End(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 space-y-1.5">
-                <div className="font-semibold text-slate-900">
-                  Xem trước 2 học kỳ sẽ được tạo:
-                </div>
-                <div className="flex items-center justify-between">
-                  <span>• Học kỳ 1:</span>
-                  <span className="font-medium text-blue-700">
-                    {promptTerm1Start || "—"} → {promptTerm1End || "—"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span>• Học kỳ 2 (nối tiếp tự động):</span>
-                  <span className="font-medium text-emerald-700">
-                    {promptTerm2Start || "—"} → {promptYear.end_date}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setPromptYear(null)}
-                >
-                  Để sau
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  {saving ? "Đang tạo..." : "Tạo Học kỳ 1 & Học kỳ 2"}
-                </Button>
-              </div>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSaveYear} className="grid gap-3 md:grid-cols-5">
+              <Input
+                value={yrCode}
+                onChange={(e) => setYrCode(e.target.value)}
+                placeholder="Mã năm học"
+                required
+              />
+              <Input
+                value={yrName}
+                onChange={(e) => setYrName(e.target.value)}
+                placeholder="Tên năm học"
+                required
+              />
+              <Input
+                type="date"
+                value={yrStart}
+                onChange={(e) => setYrStart(e.target.value)}
+                required
+              />
+              <Input
+                type="date"
+                value={yrEnd}
+                onChange={(e) => setYrEnd(e.target.value)}
+                required
+              />
+              <Button type="submit" disabled={saving}>
+                {editingYearId ? "Lưu thay đổi" : "Lưu Năm học"}
+              </Button>
             </form>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       )}
 
-      {tab === "years" && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
-              <div>
-                <CardTitle>
-                  {editingYearId
-                    ? "Chỉnh sửa Năm học"
-                    : `Năm học (${schoolYears.length})`}
-                </CardTitle>
-                <CardDescription>
-                  Thêm năm học mới sẽ tự động hỏi tạo Học kỳ 1 và nối tiếp Học kỳ 2.
-                </CardDescription>
-              </div>
-              {editingYearId && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={resetYearForm}
+      <Card>
+        <CardHeader>
+          <CardTitle>Danh sách Năm học ({schoolYears.length})</CardTitle>
+        </CardHeader>
+        <CardContent className="divide-y divide-slate-100 text-sm">
+          {schoolYears.length === 0 ? (
+            <p className="py-6 text-center text-slate-500">
+              Chưa có năm học nào.
+            </p>
+          ) : (
+            <>
+              {pagedYears.items.map((y) => (
+                <div
+                  key={y.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5"
                 >
-                  <X className="h-3.5 w-3.5" />
-                  Hủy sửa
-                </Button>
-              )}
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {(canCreate || (editingYearId && canEdit)) && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const payload = {
-                      code: yrCode,
-                      name: yrName,
-                      start_date: yrStart,
-                      end_date: yrEnd,
-                      is_current: true,
-                    };
-                    if (editingYearId) {
-                      const ok = await patchEntity(
-                        "school_year",
-                        editingYearId,
-                        payload,
-                        `Đã cập nhật năm học "${yrName}".`
-                      );
-                      if (ok) resetYearForm();
-                    } else {
-                      const res = await postEntity<{ item?: SchoolYearRecord }>(
-                        "school_year",
-                        payload,
-                        `Đã tạo năm học "${yrName}".`
-                      );
-                      if (res.ok && res.json?.item) {
-                        const created = res.json.item;
-                        setTermYearId(created.id);
-                        setPromptYear(created);
-                        setPromptTerm1Start(created.start_date);
-                        setPromptTerm1End(
-                          midpointIso(created.start_date, created.end_date)
-                        );
-                        setPromptError(null);
-                      }
-                    }
-                  }}
-                  className="grid gap-3 sm:grid-cols-2"
-                >
-                  <Input
-                    value={yrCode}
-                    onChange={(e) => setYrCode(e.target.value)}
-                    placeholder="2026-2027"
-                    required
-                  />
-                  <Input
-                    value={yrName}
-                    onChange={(e) => setYrName(e.target.value)}
-                    placeholder="Năm học 2026 – 2027"
-                    required
-                  />
-                  <Input
-                    type="date"
-                    value={yrStart}
-                    onChange={(e) => setYrStart(e.target.value)}
-                    required
-                  />
-                  <Input
-                    type="date"
-                    value={yrEnd}
-                    onChange={(e) => setYrEnd(e.target.value)}
-                    required
-                  />
-                  <Button type="submit" disabled={saving} className="sm:col-span-2">
-                    {editingYearId ? "Lưu thay đổi Năm học" : "Thêm Năm học"}
-                  </Button>
-                </form>
-              )}
-
-              <div className="divide-y divide-slate-100 text-sm">
-                {pagedYears.items.map((y) => (
-                  <div
-                    key={y.id}
-                    className="flex items-center justify-between gap-2 py-2.5"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2 font-medium text-slate-900">
-                        <span>{y.name}</span>
-                        {y.is_current && <Badge variant="success">Hiện tại</Badge>}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {y.start_date} → {y.end_date}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {canEdit && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => startEditYear(y)}
-                          title="Sửa năm học"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                      {canDelete && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                          onClick={() =>
-                            deleteEntity("school_year", y.id, `năm học "${y.name}"`)
-                          }
-                          title="Xóa năm học"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
+                  <div>
+                    <div className="font-semibold text-slate-900">{y.name}</div>
+                    <div className="text-xs text-slate-500">
+                      {y.start_date} → {y.end_date}
                     </div>
                   </div>
-                ))}
-              </div>
+                  <div className="flex items-center gap-1.5">
+                    {y.is_current && <Badge variant="success">Hiện hành</Badge>}
+                    {canEdit && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => startEditYear(y)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Sửa
+                      </Button>
+                    )}
+                    {canDelete && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                        onClick={() => handleDeleteYear(y)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Xóa
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
               <Pagination
                 page={pagedYears.page}
                 pageSize={DEFAULT_PAGE_SIZE}
                 total={pagedYears.total}
                 onPageChange={setYearsPage}
               />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
-              <div>
-                <CardTitle>
-                  {editingTermId
-                    ? "Chỉnh sửa Học kỳ"
-                    : `Học kỳ (${terms.length})`}
-                </CardTitle>
-                <CardDescription>
-                  Quản lý các học kỳ trực thuộc từng năm học.
-                </CardDescription>
-              </div>
-              {editingTermId && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={resetTermForm}
-                >
-                  <X className="h-3.5 w-3.5" />
-                  Hủy sửa
-                </Button>
-              )}
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {(canCreate || (editingTermId && canEdit)) && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const payload = {
-                      school_year_id: termYearId,
-                      name: termName,
-                      start_date: termStart,
-                      end_date: termEnd,
-                    };
-                    if (editingTermId) {
-                      const ok = await patchEntity(
-                        "term",
-                        editingTermId,
-                        payload,
-                        `Đã cập nhật "${termName}".`
-                      );
-                      if (ok) resetTermForm();
-                    } else {
-                      await postEntity("term", payload, "Đã tạo học kỳ mới.");
-                    }
-                  }}
-                  className="grid gap-3 sm:grid-cols-2"
-                >
-                  <select
-                    value={termYearId}
-                    onChange={(e) => setTermYearId(e.target.value)}
-                    required
-                    className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    <option value="">-- Chọn năm học --</option>
-                    {schoolYears.map((y) => (
-                      <option key={y.id} value={y.id}>
-                        {y.name}
-                      </option>
-                    ))}
-                  </select>
-                  <Input
-                    value={termName}
-                    onChange={(e) => setTermName(e.target.value)}
-                    placeholder="Học kỳ 1"
-                    required
-                  />
-                  <Input
-                    type="date"
-                    value={termStart}
-                    onChange={(e) => setTermStart(e.target.value)}
-                    required
-                  />
-                  <Input
-                    type="date"
-                    value={termEnd}
-                    onChange={(e) => setTermEnd(e.target.value)}
-                    required
-                  />
-                  <Button type="submit" disabled={saving} className="sm:col-span-2">
-                    {editingTermId ? "Lưu thay đổi Học kỳ" : "Thêm Học kỳ"}
-                  </Button>
-                </form>
-              )}
-
-              <div className="divide-y divide-slate-100 text-sm">
-                {pagedTerms.items.map((t) => (
-                  <div
-                    key={t.id}
-                    className="flex items-center justify-between gap-2 py-2.5"
-                  >
-                    <div>
-                      <div className="font-medium text-slate-900">
-                        {t.name}{" "}
-                        {yearMap.get(t.school_year_id) && (
-                          <span className="text-xs font-normal text-slate-500">
-                            ({yearMap.get(t.school_year_id)})
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {t.start_date} → {t.end_date}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Badge variant="muted">Đang hoạt động</Badge>
-                      {canEdit && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => startEditTerm(t)}
-                          title="Sửa học kỳ"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                      {canDelete && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                          onClick={() =>
-                            deleteEntity("term", t.id, `học kỳ "${t.name}"`)
-                          }
-                          title="Xóa học kỳ"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <Pagination
-                page={pagedTerms.page}
-                pageSize={DEFAULT_PAGE_SIZE}
-                total={pagedTerms.total}
-                onPageChange={setTermsPage}
-              />
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {tab === "lessons" && (
-        <div className="space-y-6">
-          <HiepThongPresetPanel />
-        </div>
-      )}
-
-      {tab === "topics" && (
-        <div className="space-y-6">
-          <HiepThongPresetPanel />
-          <Card>
-            <CardHeader>
-              <CardTitle>Danh sách Chủ đề ({topics.length})</CardTitle>
-            </CardHeader>
-            <CardContent className="divide-y divide-slate-100 text-sm">
-              {topics.length === 0 ? (
-                <p className="py-6 text-center text-slate-500">
-                  Chưa có chủ đề nào.
-                </p>
-              ) : (
-                <>
-                  {pagedTopics.items.map((t) => (
-                    <div
-                      key={t.id}
-                      className="flex items-start justify-between gap-3 py-3"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-slate-900">
-                            {t.name}
-                          </span>
-                          <Badge variant="navy">
-                            {formatContentGroupLabel(t.content_group)}
-                          </Badge>
-                          <span className="text-xs text-slate-500">
-                            {t.lesson_id && lessonById.get(t.lesson_id)
-                              ? `${classMap.get(lessonById.get(t.lesson_id)!.class_id) ?? ""} • `
-                              : ""}
-                            {subjectMap.get(t.subject_id)}
-                            {t.lesson_id && ` • ${lessonMap.get(t.lesson_id) ?? ""}`}
-                          </span>
-                        </div>
-                        {t.memorize_points && (
-                          <p className="mt-1 text-xs text-slate-600">
-                            <strong>Ghi nhớ:</strong> {t.memorize_points}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        {canEdit && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => startEditTopic(t)}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Sửa
-                          </Button>
-                        )}
-                        {canDelete && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                            onClick={async () => {
-                              const ok = await deleteEntity(
-                                "topic",
-                                t.id,
-                                `chủ đề "${t.name}"`
-                              );
-                              if (ok && editingTopicId === t.id) {
-                                resetTopicForm();
-                              }
-                            }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Xóa
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                  <Pagination
-                    page={pagedTopics.page}
-                    pageSize={DEFAULT_PAGE_SIZE}
-                    total={pagedTopics.total}
-                    onPageChange={setTopicsPage}
-                  />
-                </>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      )}
+            </>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -20,10 +20,7 @@ import {
   QUESTION_TYPE_LABELS,
 } from "@/lib/question-labels";
 import { formatContentGroupLabel } from "@/lib/ui/labels";
-import {
-  filterLessonsByClass,
-  filterTopicsByClass,
-} from "@/lib/curriculum-filters";
+import { filterLessonsByClass } from "@/lib/curriculum-filters";
 import { getFixedSystemSubjects } from "@/lib/constants/subjects";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,7 +89,6 @@ export function QuestionBankManager({
   const [classId, setClassId] = useState("");
   const [lessonId, setLessonId] = useState("");
   const [subjectId, setSubjectId] = useState("");
-  const [topicId, setTopicId] = useState("");
   const [hasAppliedFilter, setHasAppliedFilter] = useState(!requireFilterSubmit);
   const availableSubjects =
     subjects.length > 0 ? subjects : getFixedSystemSubjects();
@@ -101,15 +97,6 @@ export function QuestionBankManager({
     classId,
     subjectId || undefined
   );
-  const availableTopics = classId
-    ? filterTopicsByClass(
-        topics,
-        lessons,
-        classId,
-        subjectId || undefined,
-        lessonId || undefined
-      )
-    : [];
   const [difficulty, setDifficulty] = useState<DifficultyLevel | "">("");
   const [questionType, setQuestionType] = useState<QuestionType | "">("");
   const [status, setStatus] = useState<QuestionStatus | "">("");
@@ -129,7 +116,6 @@ export function QuestionBankManager({
     class_id?: string;
     lesson_id?: string;
     subject_id?: string;
-    topic_id?: string;
     difficulty_level?: string;
     question_type?: string;
     status?: string;
@@ -156,8 +142,6 @@ export function QuestionBankManager({
         override && "subject_id" in override
           ? (override.subject_id ?? "")
           : subjectId;
-      const qTopic =
-        override && "topic_id" in override ? (override.topic_id ?? "") : topicId;
       const qDiff = override?.difficulty_level ?? difficulty;
       const qType = override?.question_type ?? questionType;
       const qStatus = override?.status ?? status;
@@ -167,7 +151,6 @@ export function QuestionBankManager({
       if (qClass) params.set("class_id", qClass);
       if (qLesson) params.set("lesson_id", qLesson);
       if (qSubject) params.set("subject_id", qSubject);
-      if (qTopic) params.set("topic_id", qTopic);
       if (qDiff) params.set("difficulty_level", qDiff);
       if (qType) params.set("question_type", qType);
       if (qStatus) params.set("status", qStatus);
@@ -291,12 +274,10 @@ export function QuestionBankManager({
                   setDepartmentId(dept);
                   setClassId("");
                   setLessonId("");
-                  setTopicId("");
                 }}
                 onClassChange={(cls) => {
                   setClassId(cls);
                   setLessonId("");
-                  setTopicId("");
                 }}
                 allClasses={classes}
                 mode="filter"
@@ -305,50 +286,10 @@ export function QuestionBankManager({
             </div>
 
             <select
-              value={lessonId}
-              disabled={!classId}
-              onChange={(e) => {
-                setLessonId(e.target.value);
-                setTopicId("");
-              }}
-              className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-            >
-              <option value="">
-                {!classId ? "Chọn Lớp để lọc Bài học" : "Tất cả Bài học của lớp"}
-              </option>
-              {availableLessons.map((l) => (
-                <option key={l.id} value={l.id}>
-                  Bài {l.lesson_number}: {l.title}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={topicId}
-              disabled={!classId || availableTopics.length === 0}
-              onChange={(e) => setTopicId(e.target.value)}
-              className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-            >
-              <option value="">
-                {!classId
-                  ? "Chọn Lớp để lọc Chủ đề"
-                  : availableTopics.length === 0
-                    ? "Lớp này chưa có Chủ đề"
-                    : "Tất cả Chủ đề của lớp"}
-              </option>
-              {availableTopics.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-
-            <select
               value={subjectId}
               onChange={(e) => {
                 setSubjectId(e.target.value);
                 setLessonId("");
-                setTopicId("");
               }}
               className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
             >
@@ -356,6 +297,22 @@ export function QuestionBankManager({
               {availableSubjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={lessonId}
+              disabled={!classId}
+              onChange={(e) => setLessonId(e.target.value)}
+              className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+            >
+              <option value="">
+                {!classId ? "Chọn Lớp để lọc Bài học" : "Tất cả Bài học của lớp"}
+              </option>
+              {availableLessons.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.title}
                 </option>
               ))}
             </select>
@@ -426,7 +383,6 @@ export function QuestionBankManager({
                   setDepartmentId("");
                   setClassId("");
                   setLessonId("");
-                  setTopicId("");
                   setSubjectId("");
                   setDifficulty("");
                   setQuestionType("");
@@ -441,7 +397,6 @@ export function QuestionBankManager({
                       department_id: "",
                       class_id: "",
                       lesson_id: "",
-                      topic_id: "",
                       subject_id: "",
                       difficulty_level: "",
                       question_type: "",
@@ -480,7 +435,7 @@ export function QuestionBankManager({
                 Chọn bộ lọc và nhấn &ldquo;Lọc câu hỏi&rdquo; để xem danh sách
               </div>
               <p className="mt-1 text-xs text-slate-600">
-                Thứ tự lọc: <strong>Ngành → Lớp → Bài học → Chủ đề</strong> (chỉ hiển thị bài học &amp; chủ đề của đúng lớp đã chọn). Cách này giúp giảm số lần gọi Google Sheets và tải nhanh hơn.
+                Thứ tự lọc: <strong>Ngành → Lớp → Môn học → Bài học</strong> (chỉ hiển thị bài học Hiệp Thông của đúng lớp đã chọn). Cách này giúp giảm số lần gọi Google Sheets và tải nhanh hơn.
               </p>
             </div>
           ) : items.length === 0 ? (

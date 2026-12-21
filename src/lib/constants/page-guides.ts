@@ -46,16 +46,16 @@ export const PAGE_GUIDES: Record<
   classes: {
     title: "Hướng dẫn quản lý Ngành & Lớp học",
     description:
-      "Chức năng này dùng để tổ chức cấu trúc phân cấp 2 tầng: Ngành (Chiên, Ấu, Thiếu, Nghĩa, Hiệp – Dự trưởng) và các Lớp trực thuộc từng Ngành.",
+      "Chức năng này dùng để tổ chức Ngành, tạo các Lớp trực thuộc Ngành và gắn sẵn bộ Chương trình Giáo Lý Hiệp Thông 1 – 12 cho từng Lớp.",
     steps: [
       "Chọn loại cần tạo: Ngành (cấp cha) hoặc Lớp học (cấp con).",
-      "Nếu tạo Lớp, bắt buộc chọn Ngành trực thuộc trước khi nhập Mã lớp và Tên lớp (VD: Thêm sức 1, Khai tâm 2).",
-      "Bấm nút Lưu để thêm vào hệ thống.",
+      "Nếu tạo Lớp, chọn Ngành trực thuộc, nhập Mã lớp, Tên lớp và chọn Chương trình học (Giáo Lý Hiệp Thông 1 – 12) + Môn học áp dụng.",
+      "Bấm Tạo mới để lưu lớp và tự động đồng bộ toàn bộ bài học Hiệp Thông vào lớp đó.",
       "Tại danh sách bên dưới, có thể đổi trạng thái Hoạt động / Lưu trữ khi cần.",
     ],
-    note: "Mọi Lớp học bắt buộc phải thuộc một Ngành hợp lệ. Các màn hình bài học, câu hỏi và đề thi sẽ lọc Lớp theo đúng Ngành đã thiết lập ở đây.",
+    note: "Mọi Lớp học bắt buộc phải thuộc một Ngành hợp lệ. Các bài học của Lớp sẽ tự động hiển thị tại màn hình Thêm câu hỏi và Tạo đề thi.",
     result:
-      "Ngành và Lớp mới được lưu ngay và xuất hiện trong bộ chọn phân cấp Ngành → Lớp trên toàn hệ thống.",
+      "Ngành, Lớp và bộ bài học Giáo Lý Hiệp Thông tương ứng được lưu ngay và sẵn sàng sử dụng trên toàn hệ thống.",
   },
 
   subjects: {
@@ -73,19 +73,18 @@ export const PAGE_GUIDES: Record<
   },
 
   curriculum: {
-    title: "Hướng dẫn quản lý Chương trình học",
+    title: "Hướng dẫn Chương trình học & Năm học",
     description:
-      "Quản lý tập trung Bài học, Chủ đề và Năm học – Học kỳ làm nền tảng liên kết giữa Ngân hàng câu hỏi và Ma trận đề thi.",
+      "Tra cứu Chương trình Chuẩn Cố định Giáo Lý Hiệp Thông 1 – 12 (theo TGP Sài Gòn) và quản lý danh sách Năm học.",
     steps: [
-      "Chuyển qua lại giữa 3 tab: Bài học, Chủ đề và Năm học & Học kỳ.",
-      "Tại tab Bài học: chọn Ngành → Lớp → Môn học, nhập số bài, tên bài, câu Kinh Thánh trọng tâm rồi bấm Lưu Bài học.",
-      "Tại tab Chủ đề: chọn Ngành → Lớp → Bài học của lớp đó, nhập mã và tên chủ đề rồi bấm Lưu Chủ đề.",
-      "Tại tab Năm học & Học kỳ: thêm Năm học mới, sau đó nhập thời gian Học kỳ 1 — hệ thống sẽ tự động tạo Học kỳ 2 nối tiếp đến ngày cuối năm học.",
-      "Sử dụng nút Sửa hoặc Xóa trên từng dòng khi cần điều chỉnh.",
+      "Chọn các nút Hiệp Thông 1 → 12 để xem danh sách bài học (Gặp gỡ) chuẩn theo sách giáo lý.",
+      "Để gắn chương trình Hiệp Thông cho một lớp mới, vào mục Ngành & Lớp học khi tạo lớp.",
+      "Ở phần Năm học bên dưới, nhập Mã năm học, Tên năm học, Ngày bắt đầu & Ngày kết thúc rồi bấm Lưu Năm học.",
+      "Sử dụng nút Sửa hoặc Xóa trên từng dòng Năm học khi cần điều chỉnh.",
     ],
-    note: "Chủ đề gắn với Bài học của lớp nào thì chỉ hiển thị khi chọn đúng lớp đó ở Ma trận đề thi. Không thể xóa bài học/chủ đề đang được câu hỏi hoặc ma trận sử dụng.",
+    note: "Chương trình Giáo Lý Hiệp Thông 1 – 12 là danh mục chuẩn cố định toàn hệ thống, không thêm/sửa bài học tùy ý.",
     result:
-      "Hệ thống có đầy đủ khung chương trình chuẩn để phân loại câu hỏi và lập ma trận đề thi chính xác.",
+      "Năm học và khung chương trình chuẩn luôn thống nhất trên toàn hệ thống.",
   },
 
   questions: {
@@ -93,10 +92,10 @@ export const PAGE_GUIDES: Record<
     description:
       "Chức năng này giúp bạn tìm kiếm, xem chi tiết, soạn mới, nhập Excel hàng loạt và theo dõi trạng thái phê duyệt của toàn bộ câu hỏi giáo lý.",
     steps: [
-      "Chọn bộ lọc Ngành → Lớp, Môn học, Trạng thái hoặc nhập từ khóa để tìm câu hỏi.",
-      "Bấm Soạn câu hỏi mới để thêm từng câu (chọn đủ Ngành → Lớp → Bài học/Chủ đề, nhập nội dung, đáp án và giải thích).",
-      "Hoặc bấm Nhập Excel để tải file mẫu và nhập nhiều câu hỏi cùng lúc.",
-      "Kiểm tra kỹ nội dung, đáp án đúng, rồi bấm Lưu Bản nháp hoặc Lưu & Gửi phê duyệt.",
+      "Chọn bộ lọc Ngành → Lớp → Môn học → Bài học (Hiệp Thông của lớp đó), sau đó bấm Lọc câu hỏi để hiển thị danh sách.",
+      "Bấm Tạo câu hỏi mới để thêm từng câu: chọn Ngành → Lớp → Môn học → Bài học trong Hiệp Thông đã gắn cho lớp đó, nhập nội dung, đáp án và giải thích.",
+      "Hoặc bấm Import Excel / CSV để tải file mẫu và nhập nhiều câu hỏi cùng lúc.",
+      "Kiểm tra kỹ nội dung, đáp án đúng, rồi bấm Lưu bản nháp hoặc Lưu & Gửi phê duyệt.",
       "Nhấn vào biểu tượng xem chi tiết để theo dõi lịch sử phiên bản và nhật ký phê duyệt.",
     ],
     note: "Câu hỏi mới tạo chỉ ở trạng thái Bản nháp hoặc Chờ duyệt, không vào thẳng ngân hàng chính thức. Khi chỉnh sửa câu hỏi đã duyệt, hệ thống tạo phiên bản mới chờ duyệt lại và giữ nguyên bản đã duyệt cũ.",

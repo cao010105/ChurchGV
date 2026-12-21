@@ -111,7 +111,6 @@ export function QuestionFormModal({
     }
     return editingQuestion?.lesson_id ? [editingQuestion.lesson_id] : [];
   });
-  const [topicId, setTopicId] = useState(editingQuestion?.topic_id ?? "");
   const [questionType, setQuestionType] = useState<QuestionType>(
     editingQuestion?.question_type ?? "SINGLE_CHOICE"
   );
@@ -188,8 +187,6 @@ export function QuestionFormModal({
     ]);
   }
 
-  const availableTopics = filterTopicsBySubject(topics, subjectId);
-
   async function submitForm(submitImmediately: boolean) {
     setError(null);
     if (!departmentId || !classId) {
@@ -202,8 +199,9 @@ export function QuestionFormModal({
       setError(msg);
       return;
     }
-    if (!topicId) {
-      const msg = "Vui lòng chọn Chủ đề thuộc Môn học đã chọn trước khi lưu câu hỏi.";
+    if (lessonIds.length === 0) {
+      const msg =
+        "Vui lòng chọn ít nhất một Bài học thuộc chương trình Hiệp Thông của lớp đã chọn.";
       setError(msg);
       return;
     }
@@ -215,9 +213,9 @@ export function QuestionFormModal({
         subject_id: subjectId,
         lesson_id: lessonIds[0] ?? "",
         lesson_ids: lessonIds,
-        require_lessons: false,
-        topic_id: topicId,
-        require_topic: true,
+        require_lessons: true,
+        topic_id: "",
+        require_topic: false,
         question_type: questionType,
         difficulty_level: difficulty,
         stem_html: stemHtml,
@@ -261,7 +259,6 @@ export function QuestionFormModal({
         const deptName = classes.find((c) => c.id === departmentId)?.name;
         const clsName = classes.find((c) => c.id === classId)?.name;
         const subName = subjects.find((s) => s.id === subjectId)?.name;
-        const topName = topics.find((t) => t.id === topicId)?.name;
         const savedCode =
           data.question?.code ?? editingQuestion?.code ?? "";
 
@@ -273,7 +270,6 @@ export function QuestionFormModal({
             departmentName: deptName,
             className: clsName,
             subjectName: subName,
-            topicName: topName,
             submittedForApproval: submitImmediately,
           })
         );
@@ -404,7 +400,7 @@ export function QuestionFormModal({
             <>
               <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
                 <div className="text-xs font-semibold uppercase tracking-wide text-blue-800">
-                  1. Phân loại Ngành → Lớp → Môn học → Chủ đề
+                  1. Phân loại Ngành → Lớp → Môn học → Bài học (Hiệp Thông)
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
@@ -425,24 +421,15 @@ export function QuestionFormModal({
                   />
                 </div>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-medium text-slate-700">
                     Môn học <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={subjectId}
                     onChange={(e) => {
-                      const nextSub = e.target.value;
-                      setSubjectId(nextSub);
+                      setSubjectId(e.target.value);
                       setLessonIds([]);
-                      if (
-                        topicId &&
-                        !filterTopicsBySubject(topics, nextSub).some(
-                          (t) => t.id === topicId
-                        )
-                      ) {
-                        setTopicId("");
-                      }
                     }}
                     className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
                   >
@@ -454,50 +441,15 @@ export function QuestionFormModal({
                   </select>
                 </div>
 
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label className="block text-xs font-medium text-slate-700">
-                      Chủ đề <span className="text-rose-600">*</span>
-                      <FieldTooltip text="Chỉ hiển thị các chủ đề thuộc Môn học đã chọn (Giáo lý hoặc Kinh Thánh)." />
-                    </label>
-                    <a
-                      href="/curriculum"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[11px] font-medium text-blue-700 hover:underline"
-                    >
-                      + Thêm chủ đề
-                    </a>
-                  </div>
-                  <select
-                    value={topicId}
-                    onChange={(e) => setTopicId(e.target.value)}
-                    disabled={!subjectId || availableTopics.length === 0}
-                    className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-                  >
-                    <option value="">
-                      {!subjectId
-                        ? "-- Vui lòng chọn Môn học trước --"
-                        : availableTopics.length === 0
-                          ? "-- Môn học này chưa có Chủ đề (vào Chương trình để thêm) --"
-                          : "-- Chọn Chủ đề * --"}
-                    </option>
-                    {availableTopics.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 <div className="sm:col-span-2">
                   <LessonMultiSelector
                     classId={classId}
                     lessons={filterLessonsByClass(lessons, classId, subjectId)}
                     selectedLessonIds={lessonIds}
                     onChange={(nextIds) => setLessonIds(nextIds)}
-                    label="Bài học liên quan (tùy chọn bổ sung)"
-                    required={false}
+                    label="Bài học trong Giáo Lý Hiệp Thông đã gắn cho lớp *"
+                    emptyMessage="Lớp này chưa có bài học Hiệp Thông nào cho môn đã chọn. Vui lòng chọn Chương trình Hiệp Thông khi tạo lớp ở mục Ngành & Lớp học."
+                    required
                   />
                 </div>
 
@@ -783,9 +735,10 @@ export function QuestionFormModal({
                       "Chưa chọn"}
                   </span>
                   <span>
-                    <strong>Chủ đề:</strong>{" "}
-                    {availableTopics.find((t) => t.id === topicId)?.name ??
-                      "Chưa chọn (bắt buộc)"}
+                    <strong>Bài học:</strong>{" "}
+                    {lessonIds.length > 0
+                      ? `${lessonIds.length} bài đã chọn`
+                      : "Chưa chọn (bắt buộc)"}
                   </span>
                   <span>
                     <strong>Loại:</strong> {QUESTION_TYPE_LABELS[questionType]}
