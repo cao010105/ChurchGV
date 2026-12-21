@@ -168,21 +168,31 @@ function QuestionBlock({
   displayIndex,
   showSectionHeader,
   sectionPoints,
+  header,
 }: {
   item: PrintableExamQuestion;
   displayIndex: number;
   showSectionHeader?: string;
   sectionPoints?: number;
+  header: ExamHeaderConfig;
 }) {
   const isEssay = isEssayOrPrayerQuestion(item);
   const dottedLines = isEssay ? getDottedLineCount(item) : 0;
+  const stemSize = header.stem_font_size ?? 13;
+  const optSize = header.option_font_size ?? 12;
+  const stemBold = header.stem_bold ?? true;
+  const stemItalic = header.stem_italic ?? false;
+  const stemUnderline = header.stem_underline ?? false;
+  const optBold = header.option_bold ?? false;
+  const optItalic = header.option_italic ?? false;
+  const optUnderline = header.option_underline ?? false;
 
   return (
     <>
       {showSectionHeader && (
         <div
           className="exam-section-header mb-1.5 mt-2.5 font-bold uppercase"
-          style={{ fontSize: "13pt", breakAfter: "avoid", pageBreakAfter: "avoid" }}
+          style={{ fontSize: `${stemSize}pt`, breakAfter: "avoid", pageBreakAfter: "avoid" }}
         >
           {showSectionHeader}
           {sectionPoints !== undefined && sectionPoints > 0 && (
@@ -203,7 +213,7 @@ function QuestionBlock({
         {item.snapshot.passage_text && (
           <blockquote
             className="mb-1 border-l-2 border-slate-400 pl-2.5 italic"
-            style={{ fontSize: "12pt", lineHeight: 1.3 }}
+            style={{ fontSize: `${optSize}pt`, lineHeight: 1.3 }}
           >
             &ldquo;{item.snapshot.passage_text}&rdquo;{" "}
             {item.snapshot.scripture_citation &&
@@ -211,19 +221,30 @@ function QuestionBlock({
           </blockquote>
         )}
 
-        {/* Question Stem: Times New Roman 13pt */}
+        {/* Question Stem */}
         <div
-          className="font-bold"
-          style={{ fontSize: "13pt", lineHeight: 1.32 }}
+          style={{
+            fontSize: `${stemSize}pt`,
+            lineHeight: 1.32,
+            fontWeight: stemBold ? 700 : 400,
+            fontStyle: stemItalic ? "italic" : "normal",
+            textDecoration: stemUnderline ? "underline" : "none",
+          }}
         >
           Câu {displayIndex}: {item.snapshot.stem_html}
         </div>
 
-        {/* Multiple-Choice Options A/B/C/D: Times New Roman 12pt, 2 columns */}
+        {/* Multiple-Choice Options A/B/C/D */}
         {!isEssay && item.snapshot.options.length > 0 && (
           <div
             className="mt-0.5 grid grid-cols-2 gap-x-5 gap-y-0.5 pl-5"
-            style={{ fontSize: "12pt", lineHeight: 1.28 }}
+            style={{
+              fontSize: `${optSize}pt`,
+              lineHeight: 1.28,
+              fontWeight: optBold ? 700 : 400,
+              fontStyle: optItalic ? "italic" : "normal",
+              textDecoration: optUnderline ? "underline" : "none",
+            }}
           >
             {item.snapshot.options.map((o) => (
               <div key={o.option_key} className="break-words">
@@ -357,6 +378,7 @@ export function ExamA4Document({
                 item={item}
                 displayIndex={idx + 1}
                 showSectionHeader={showSectionHeader}
+                header={header}
                 sectionPoints={
                   showSectionHeader === "PHẦN TỰ LUẬN"
                     ? essayPoints
@@ -388,7 +410,7 @@ export function ExamA4Document({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
         <span className="font-medium">
-          Khổ A4 (210 × 297 mm) • Times New Roman (Câu hỏi 13pt, A/B/C/D 12pt) •{" "}
+          Khổ A4 (210 × 297 mm) • Times New Roman (Câu hỏi {header.stem_font_size ?? 13}pt, A/B/C/D {header.option_font_size ?? 12}pt) •{" "}
           <strong className="text-blue-700">
             {pages.length} trang ({totalSheets} tờ in 2 mặt)
           </strong>
@@ -424,6 +446,7 @@ export function ExamA4Document({
                     item={q.item}
                     displayIndex={q.displayIndex}
                     showSectionHeader={q.showSectionHeader}
+                    header={header}
                     sectionPoints={
                       q.showSectionHeader === "PHẦN TỰ LUẬN"
                         ? essayPoints

@@ -403,10 +403,33 @@ export class ExamGeneratorService {
       const versionId = createId("exv");
       if (vIdx === 0) firstVersionId = versionId;
 
-      const slotsForVariant =
-        vIdx > 0 && input.shuffle_questions
-          ? ExamSnapshotFactory.shuffle(selectedSlots)
-          : [...selectedSlots];
+      // Always keep fixed section order: Phần 1 Trắc nghiệm -> Phần 2 Tự luận -> Câu Kinh.
+      // When shuffling for another variant, shuffle ONLY within each section!
+      const isMcqSlot = (s: (typeof selectedSlots)[number]) => {
+        const t = s.question.question_type;
+        return (
+          t === "SINGLE_CHOICE" ||
+          t === "MULTIPLE_CHOICE" ||
+          t === "TRUE_FALSE" ||
+          t === "IMAGE_BASED" ||
+          t === "MATCHING"
+        );
+      };
+      const isPrayerSlot = (s: (typeof selectedSlots)[number]) =>
+        s.question.question_type === "PASSAGE_SCRIPTURE";
+
+      const mcqBucket = selectedSlots.filter(isMcqSlot);
+      const essayBucket = selectedSlots.filter(
+        (s) => !isMcqSlot(s) && !isPrayerSlot(s)
+      );
+      const prayerBucket = selectedSlots.filter(isPrayerSlot);
+
+      const shouldShuffle = vIdx > 0 && input.shuffle_questions;
+      const slotsForVariant = [
+        ...(shouldShuffle ? ExamSnapshotFactory.shuffle(mcqBucket) : mcqBucket),
+        ...(shouldShuffle ? ExamSnapshotFactory.shuffle(essayBucket) : essayBucket),
+        ...(shouldShuffle ? ExamSnapshotFactory.shuffle(prayerBucket) : prayerBucket),
+      ];
 
       const examVer = await examsRepo.insertVersion({
         id: versionId,

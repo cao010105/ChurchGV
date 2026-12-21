@@ -17,13 +17,16 @@ import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import {
   ArrowDown,
   ArrowUp,
+  Bold,
   CheckCircle2,
   AlertTriangle,
   Download,
+  Italic,
   Lock,
   Printer,
   Save,
   Trash2,
+  Underline,
 } from "lucide-react";
 
 interface EditableQuestion {
@@ -443,6 +446,195 @@ export function ExamEditorSplit({
               />
               Hiển thị khung thông tin Church &amp; Ô ĐIỂM
             </label>
+          </div>
+
+          {/* Font Size & Formatting Toolbar (B / I / U) */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Định dạng chữ đề thi (Cỡ chữ, In đậm, In nghiêng, Gạch chân)
+            </h2>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+                <div className="text-xs font-medium text-slate-700">
+                  Câu hỏi ({header.stem_font_size ?? 13} pt)
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        stem_font_size: Math.max(10, (h.stem_font_size ?? 13) - 1),
+                      }))
+                    }
+                    className="h-8 w-8 rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100 disabled:opacity-40"
+                    title="Giảm cỡ chữ câu hỏi"
+                  >
+                    A-
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        stem_font_size: Math.min(18, (h.stem_font_size ?? 13) + 1),
+                      }))
+                    }
+                    className="h-8 w-8 rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100 disabled:opacity-40"
+                    title="Tăng cỡ chữ câu hỏi"
+                  >
+                    A+
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        stem_bold: !(h.stem_bold ?? true),
+                      }))
+                    }
+                    className={`flex h-8 w-8 items-center justify-center rounded border text-xs disabled:opacity-40 ${
+                      (header.stem_bold ?? true)
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                    title="In đậm câu hỏi"
+                  >
+                    <Bold className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        stem_italic: !(h.stem_italic ?? false),
+                      }))
+                    }
+                    className={`flex h-8 w-8 items-center justify-center rounded border text-xs disabled:opacity-40 ${
+                      header.stem_italic
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                    title="In nghiêng câu hỏi"
+                  >
+                    <Italic className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        stem_underline: !(h.stem_underline ?? false),
+                      }))
+                    }
+                    className={`flex h-8 w-8 items-center justify-center rounded border text-xs disabled:opacity-40 ${
+                      header.stem_underline
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                    title="Gạch chân câu hỏi"
+                  >
+                    <Underline className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+                <div className="text-xs font-medium text-slate-700">
+                  Đáp án A/B/C/D ({header.option_font_size ?? 12} pt)
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        option_font_size: Math.max(9, (h.option_font_size ?? 12) - 1),
+                      }))
+                    }
+                    className="h-8 w-8 rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100 disabled:opacity-40"
+                    title="Giảm cỡ chữ đáp án"
+                  >
+                    A-
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        option_font_size: Math.min(16, (h.option_font_size ?? 12) + 1),
+                      }))
+                    }
+                    className="h-8 w-8 rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100 disabled:opacity-40"
+                    title="Tăng cỡ chữ đáp án"
+                  >
+                    A+
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        option_bold: !(h.option_bold ?? false),
+                      }))
+                    }
+                    className={`flex h-8 w-8 items-center justify-center rounded border text-xs disabled:opacity-40 ${
+                      header.option_bold
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                    title="In đậm đáp án"
+                  >
+                    <Bold className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        option_italic: !(h.option_italic ?? false),
+                      }))
+                    }
+                    className={`flex h-8 w-8 items-center justify-center rounded border text-xs disabled:opacity-40 ${
+                      header.option_italic
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                    title="In nghiêng đáp án"
+                  >
+                    <Italic className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeVersion.is_locked}
+                    onClick={() =>
+                      setHeader((h) => ({
+                        ...h,
+                        option_underline: !(h.option_underline ?? false),
+                      }))
+                    }
+                    className={`flex h-8 w-8 items-center justify-center rounded border text-xs disabled:opacity-40 ${
+                      header.option_underline
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                    title="Gạch chân đáp án"
+                  >
+                    <Underline className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Questions List Editor */}

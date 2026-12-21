@@ -14,6 +14,14 @@ export interface ExamHeaderConfig {
   exam_code: string;
   instructions: string;
   show_student_box: boolean;
+  stem_font_size?: number;
+  option_font_size?: number;
+  stem_bold?: boolean;
+  stem_italic?: boolean;
+  stem_underline?: boolean;
+  option_bold?: boolean;
+  option_italic?: boolean;
+  option_underline?: boolean;
 }
 
 function formatSundayDateLabel(examDate?: string): string {
@@ -56,5 +64,13 @@ export function resolveExamHeaderConfig(
     exam_code: version.exam_code,
     instructions: parsed.instructions ?? "",
     show_student_box: parsed.show_student_box ?? true,
+    stem_font_size: parsed.stem_font_size ?? 13,
+    option_font_size: parsed.option_font_size ?? 12,
+    stem_bold: parsed.stem_bold ?? true,
+    stem_italic: parsed.stem_italic ?? false,
+    stem_underline: parsed.stem_underline ?? false,
+    option_bold: parsed.option_bold ?? false,
+    option_italic: parsed.option_italic ?? false,
+    option_underline: parsed.option_underline ?? false,
   };
 }
