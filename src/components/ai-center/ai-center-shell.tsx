@@ -302,7 +302,7 @@ export function AiCenterShell({
     <div className="space-y-6">
       <PageHeader
         title="Trung tâm Trí tuệ Nhân tạo"
-        description="Hệ thống trợ lý AI chuyên biệt cho Ban Giáo Lý — hỗ trợ soạn thảo, rà soát và tra cứu, luôn tuân thủ nghiêm ngặt quy trình phê duyệt."
+        description="Hệ thống trợ lý AI chuyên biệt cho Ban Giáo Lý - hỗ trợ soạn thảo, rà soát và tra cứu, luôn tuân thủ nghiêm ngặt quy trình phê duyệt."
         actions={
           <Badge variant={dashboard.providerConfigured ? "success" : "warning"}>
             {dashboard.providerConfigured
@@ -575,7 +575,7 @@ export function AiCenterShell({
                     className="h-10 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
                   >
                     <option value="gemini-4-hydrogen">
-                      Gemini 4 Hydrogen (Khuyên dùng – Nhanh &amp; Hiệu quả)
+                      Gemini 4 Hydrogen (Khuyên dùng - Nhanh &amp; Hiệu quả)
                     </option>
                     <option value="gemini-4-neon">
                       Gemini 4 Neon (Cân bằng, suy luận nâng cao)

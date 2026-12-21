@@ -68,7 +68,7 @@ export function Pagination({
       <div>
         Hiển thị{" "}
         <strong className="text-[var(--color-text-primary)]">
-          {startItem}–{endItem}
+          {startItem}-{endItem}
         </strong>{" "}
         / <strong className="text-[var(--color-text-primary)]">{total}</strong>{" "}
         mục (Trang {safePage}/{totalPages})

@@ -310,7 +310,7 @@ export function QuestionBankManager({
             >
               <option value="">
                 {!departmentId || !classId
-                  ? "Đã khóa — Chọn Ngành & Lớp trước"
+                  ? "Đã khóa - Chọn Ngành & Lớp trước"
                   : "Tất cả Bài học của lớp"}
               </option>
               {availableLessons.map((l) => (

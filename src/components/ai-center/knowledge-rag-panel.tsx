@@ -260,7 +260,7 @@ export function KnowledgeRagPanel({
                 >
                   {bibleResult.evidenceLevel === "SUFFICIENT"
                     ? `Đủ căn cứ (${bibleResult.citations.length} nguồn duyệt)`
-                    : "Thiếu căn cứ – Từ chối kết luận"}
+                    : "Thiếu căn cứ - Từ chối kết luận"}
                 </Badge>
               </CardHeader>
               <CardContent className="space-y-4 text-sm">
@@ -377,7 +377,7 @@ export function KnowledgeRagPanel({
                     <Input
                       value={docSource}
                       onChange={(e) => setDocSource(e.target.value)}
-                      placeholder="Nguồn xuất bản (VD: TGP Sài Gòn – Ban Giáo Lý)"
+                      placeholder="Nguồn xuất bản (VD: TGP Sài Gòn - Ban Giáo Lý)"
                     />
                     <input
                       type="file"

@@ -60,7 +60,7 @@ const AI_STATUS_META: Record<
 > = {
   PASS: { label: "Đạt yêu cầu sơ bộ", variant: "success" },
   WARNING: { label: "Có cảnh báo cần xem", variant: "warning" },
-  FAIL: { label: "Chưa đạt – có lỗi rõ ràng", variant: "danger" },
+  FAIL: { label: "Chưa đạt - có lỗi rõ ràng", variant: "danger" },
   NEEDS_HUMAN_REVIEW: { label: "Cần Cha / Chuyên gia xem xét", variant: "navy" },
 };
 
@@ -507,7 +507,7 @@ export function QuestionIntelligencePanel({
                     max={10}
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
-                    placeholder="Số câu (1–10)"
+                    placeholder="Số câu (1-10)"
                     title="Số câu hỏi muốn tạo (tối đa 10 câu mỗi lần)"
                   />
                 </div>
@@ -871,7 +871,7 @@ export function QuestionIntelligencePanel({
                       <div key={m.questionId} className="py-2.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-[var(--color-text-primary)]">
-                            {m.questionCode} — Tương đồng {m.similarityPercent}%
+                            {m.questionCode} - Tương đồng {m.similarityPercent}%
                           </span>
                           <Badge variant={DUP_LEVEL_META[m.level].variant}>
                             {DUP_LEVEL_META[m.level].label}

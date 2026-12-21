@@ -357,7 +357,7 @@ export function EmailSettingsPanel({
                           {new Date(log.created_at).toLocaleString("vi-VN")}
                           {log.last_error && (
                             <span className="ml-2 text-rose-700">
-                              — {log.last_error}
+                              - {log.last_error}
                             </span>
                           )}
                         </div>

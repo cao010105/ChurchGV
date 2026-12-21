@@ -115,7 +115,7 @@ export function LessonMultiSelector({
         <div className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-100 px-3 py-2.5 text-xs text-slate-500">
           <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           <span>
-            Đã khóa — Vui lòng chọn Ngành và Lớp trước để hiển thị đúng bài học Hiệp Thông của lớp đó.
+            Đã khóa - Vui lòng chọn Ngành và Lớp trước để hiển thị đúng bài học Hiệp Thông của lớp đó.
           </span>
         </div>
       ) : activeLessons.length === 0 ? (

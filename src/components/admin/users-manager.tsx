@@ -27,7 +27,7 @@ import { formatRoleLabel, formatStatusLabel } from "@/lib/ui/labels";
 const ALL_ROLES: Array<{ code: RoleCode; label: string }> = [
   { code: "SUPER_ADMIN", label: "Super Admin" },
   { code: "EDUCATION_ADMIN", label: "Admin giáo dục" },
-  { code: "PRIEST_APPROVER", label: "Cha – Phê duyệt cấp cao" },
+  { code: "PRIEST_APPROVER", label: "Cha - Phê duyệt cấp cao" },
   { code: "SENIOR_LEADER_APPROVER", label: "Huynh trưởng cấp cao" },
   { code: "TEACHER_LEADER", label: "Giáo viên / Huynh trưởng" },
   { code: "VIEWER", label: "Viewer" },

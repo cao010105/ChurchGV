@@ -333,7 +333,7 @@ export function QuestionFormModal({
                   {passageText}
                   {scriptureCitation && (
                     <div className="mt-1 text-right text-xs font-semibold not-italic text-slate-500">
-                      — {scriptureCitation}
+                      - {scriptureCitation}
                     </div>
                   )}
                 </blockquote>

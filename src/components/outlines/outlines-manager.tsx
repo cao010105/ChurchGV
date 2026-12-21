@@ -75,8 +75,13 @@ export function OutlinesManager({
   const [previewOutline, setPreviewOutline] =
     useState<StudyOutlineWithQuestions | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
-  const [showAnswersInPrint, setShowAnswersInPrint] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function getOutlineAnswerText(q: StudyOutlineWithQuestions["questions"][number]): string {
+    const correctOpts = q.options.filter((o) => o.is_correct).map((o) => o.content_html);
+    if (correctOpts.length > 0) return correctOpts.join("; ");
+    return q.answer_key_text || "(Chưa có đáp án)";
+  }
 
   const { notifySuccess, notifyError, confirm } = useGlobalNotification();
 
@@ -122,17 +127,14 @@ export function OutlinesManager({
       setTitle("");
       notifySuccess({
         title: "Đã tạo Đề cương Ôn tập ngẫu nhiên!",
-        message: `Đề cương "${created.title}" đã rút ${created.mcq_count} Trắc nghiệm, ${created.essay_count} Tự luận, ${created.prayer_count} Câu Kinh từ ${created.lesson_ids.length} bài học. Đã lưu vào hệ thống — sẵn sàng in A4 hoặc dùng để tạo đề thi.`,
+        message: `Đề cương "${created.title}" đã rút ${created.mcq_count} Trắc nghiệm, ${created.essay_count} Tự luận, ${created.prayer_count} Câu Kinh từ ${created.lesson_ids.length} bài học. Đã lưu vào hệ thống - sẵn sàng in A4 hoặc dùng để tạo đề thi.`,
       });
     } finally {
       setSubmitting(false);
     }
   }
 
-  function buildOutlineDocHtml(
-    outline: StudyOutlineWithQuestions,
-    includeAnswers: boolean
-  ) {
+  function buildOutlineDocHtml(outline: StudyOutlineWithQuestions) {
     const mcqs = outline.questions.filter(
       (q) => getQuestionCategoryGroup(q.question_type) === "MCQ"
     );
@@ -143,81 +145,41 @@ export function OutlinesManager({
       (q) => getQuestionCategoryGroup(q.question_type) === "PRAYER"
     );
 
-    const mcqHtml = mcqs.length
-      ? `<h3>I. PHẦN TRẮC NGHIỆM (${mcqs.length} câu)</h3>` +
-        mcqs
-          .map(
-            (q, i) => `
-          <div style="margin-bottom:8px;">
-            <div style="font-size:13pt;"><strong>Câu ${i + 1}:</strong> ${q.stem_html}</div>
-            <div style="font-size:12pt;padding-left:16px;">
-              ${q.options
-                .map(
-                  (opt) =>
-                    `<div${includeAnswers && opt.is_correct ? ' style="font-weight:bold;color:#065f46;"' : ""}><strong>${opt.option_key}.</strong> ${opt.content_html}</div>`
-                )
-                .join("")}
-            </div>
-          </div>`
-          )
-          .join("")
-      : "";
-
-    const essayHtml = essays.length
-      ? `<h3>II. PHẦN TỰ LUẬN (${essays.length} câu)</h3>` +
-        essays
-          .map(
-            (q, i) => `
+    const renderSection = (
+      heading: string,
+      list: StudyOutlineWithQuestions["questions"]
+    ) =>
+      list.length
+        ? `<h3>${heading} (${list.length} câu)</h3>` +
+          list
+            .map(
+              (q, i) => `
           <div style="margin-bottom:10px;">
             <div style="font-size:13pt;"><strong>Câu ${i + 1}:</strong> ${q.stem_html}</div>
-            ${
-              includeAnswers && q.answer_key_text
-                ? `<div style="font-size:12pt;color:#065f46;padding-left:12px;"><strong>Đáp án gợi ý:</strong> ${q.answer_key_text}</div>`
-                : `<div style="font-size:12pt;color:#666;padding-left:12px;">.......................................................................................................................................<br/>.......................................................................................................................................</div>`
-            }
+            <div style="font-size:12pt;padding-left:14px;color:#065f46;"><strong>Đáp án:</strong> ${getOutlineAnswerText(q)}</div>
           </div>`
-          )
-          .join("")
-      : "";
-
-    const prayerHtml = prayers.length
-      ? `<h3>III. PHẦN CÂU KINH (${prayers.length} câu)</h3>` +
-        prayers
-          .map(
-            (q, i) => `
-          <div style="margin-bottom:10px;">
-            <div style="font-size:13pt;"><strong>Câu ${i + 1}:</strong> ${q.stem_html}</div>
-            ${
-              includeAnswers && q.answer_key_text
-                ? `<div style="font-size:12pt;color:#065f46;padding-left:12px;"><strong>Nội dung Kinh / Đáp án:</strong> ${q.answer_key_text}</div>`
-                : `<div style="font-size:12pt;color:#666;padding-left:12px;">.......................................................................................................................................<br/>.......................................................................................................................................<br/>.......................................................................................................................................</div>`
-            }
-          </div>`
-          )
-          .join("")
-      : "";
+            )
+            .join("")
+        : "";
 
     return `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><title>${outline.title}</title></head>
 <body style="font-family:'Times New Roman',Times,serif;line-height:1.45;padding:20px;">
   <div style="text-align:center;border-bottom:2px solid #222;padding-bottom:10px;margin-bottom:14px;">
-    <div style="font-weight:bold;text-transform:uppercase;">GIÁO XỨ GÒ VẤP — BAN GIÁO LÝ</div>
+    <div style="font-weight:bold;text-transform:uppercase;">GIÁO XỨ GÒ VẤP - BAN GIÁO LÝ</div>
     <h2 style="margin:6px 0;text-transform:uppercase;">${outline.title}</h2>
     <div style="font-size:12pt;">Lớp: <strong>${outline.class_name}</strong> • Môn: <strong>${outline.subject_name}</strong> • Tổng số: <strong>${outline.questions.length} câu</strong></div>
   </div>
-  ${mcqHtml}
-  ${essayHtml}
-  ${prayerHtml}
+  ${renderSection("I. PHẦN TRẮC NGHIỆM", mcqs)}
+  ${renderSection("II. PHẦN TỰ LUẬN", essays)}
+  ${renderSection("III. PHẦN CÂU KINH", prayers)}
 </body>
 </html>`;
   }
 
-  function downloadOutlineDoc(
-    outline: StudyOutlineWithQuestions,
-    includeAnswers: boolean
-  ) {
-    const html = buildOutlineDocHtml(outline, includeAnswers);
+  function downloadOutlineDoc(outline: StudyOutlineWithQuestions) {
+    const html = buildOutlineDocHtml(outline);
     const blob = new Blob(["\ufeff", html], {
       type: "application/msword;charset=utf-8",
     });
@@ -243,7 +205,7 @@ export function OutlinesManager({
         });
         return;
       }
-      downloadOutlineDoc(data.outline, false);
+      downloadOutlineDoc(data.outline);
     } finally {
       setLoadingPreview(false);
     }
@@ -591,7 +553,7 @@ export function OutlinesManager({
             <div className="no-print sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3 rounded-t-xl">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Xem trước Đề cương khổ A4 — {previewOutline.title}
+                  Xem trước Đề cương khổ A4 - {previewOutline.title}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {previewOutline.questions.length} câu hỏi • Font Times New
@@ -599,20 +561,10 @@ export function OutlinesManager({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={showAnswersInPrint}
-                    onChange={(e) => setShowAnswersInPrint(e.target.checked)}
-                  />
-                  Hiện đáp án (bản Giáo lý viên)
-                </label>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() =>
-                    downloadOutlineDoc(previewOutline, showAnswersInPrint)
-                  }
+                  onClick={() => downloadOutlineDoc(previewOutline)}
                 >
                   <Download className="h-4 w-4" />
                   Tải file (.doc)
@@ -642,7 +594,7 @@ export function OutlinesManager({
             >
               <div className="mb-5 border-b-2 border-slate-800 pb-3 text-center">
                 <div className="text-sm font-bold uppercase tracking-wide">
-                  GIÁO XỨ GÒ VẤP — BAN GIÁO LÝ
+                  GIÁO XỨ GÒ VẤP - BAN GIÁO LÝ
                 </div>
                 <h2 className="mt-1 text-lg font-bold uppercase">
                   {previewOutline.title}
@@ -665,26 +617,12 @@ export function OutlinesManager({
                         <div style={{ fontSize: "13pt" }}>
                           <strong>Câu {idx + 1}:</strong> {q.stem_html}
                         </div>
-                        {q.options.length > 0 && (
-                          <div
-                            className="mt-1 grid grid-cols-1 gap-x-4 gap-y-0.5 pl-4 sm:grid-cols-2"
-                            style={{ fontSize: "12pt" }}
-                          >
-                            {q.options.map((opt) => (
-                              <div
-                                key={opt.option_key}
-                                className={
-                                  showAnswersInPrint && opt.is_correct
-                                    ? "font-bold text-emerald-800"
-                                    : ""
-                                }
-                              >
-                                <strong>{opt.option_key}.</strong>{" "}
-                                {opt.content_html}
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                        <div
+                          className="mt-0.5 pl-4 text-emerald-900"
+                          style={{ fontSize: "12pt" }}
+                        >
+                          <strong>Đáp án:</strong> {getOutlineAnswerText(q)}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -696,28 +634,18 @@ export function OutlinesManager({
                   <h3 className="mb-2 text-sm font-bold uppercase">
                     II. PHẦN TỰ LUẬN ({essayItems.length} câu)
                   </h3>
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {essayItems.map((q, idx) => (
                       <div key={q.id} className="outline-question-block">
                         <div style={{ fontSize: "13pt" }}>
                           <strong>Câu {idx + 1}:</strong> {q.stem_html}
                         </div>
-                        {showAnswersInPrint && q.answer_key_text ? (
-                          <div
-                            className="mt-1 rounded bg-emerald-50 px-2.5 py-1.5 text-emerald-900"
-                            style={{ fontSize: "12pt" }}
-                          >
-                            <strong>Đáp án gợi ý:</strong> {q.answer_key_text}
-                          </div>
-                        ) : (
-                          <div
-                            className="mt-1 space-y-1.5 pl-2 text-slate-400"
-                            style={{ fontSize: "12pt" }}
-                          >
-                            <div>.......................................................................................................................................</div>
-                            <div>.......................................................................................................................................</div>
-                          </div>
-                        )}
+                        <div
+                          className="mt-0.5 pl-4 text-emerald-900"
+                          style={{ fontSize: "12pt" }}
+                        >
+                          <strong>Đáp án:</strong> {getOutlineAnswerText(q)}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -729,30 +657,18 @@ export function OutlinesManager({
                   <h3 className="mb-2 text-sm font-bold uppercase">
                     III. PHẦN CÂU KINH ({prayerItems.length} câu)
                   </h3>
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {prayerItems.map((q, idx) => (
                       <div key={q.id} className="outline-question-block">
                         <div style={{ fontSize: "13pt" }}>
                           <strong>Câu {idx + 1}:</strong> {q.stem_html}
                         </div>
-                        {showAnswersInPrint && q.answer_key_text ? (
-                          <div
-                            className="mt-1 rounded bg-emerald-50 px-2.5 py-1.5 text-emerald-900"
-                            style={{ fontSize: "12pt" }}
-                          >
-                            <strong>Nội dung Kinh / Đáp án:</strong>{" "}
-                            {q.answer_key_text}
-                          </div>
-                        ) : (
-                          <div
-                            className="mt-1 space-y-1.5 pl-2 text-slate-400"
-                            style={{ fontSize: "12pt" }}
-                          >
-                            <div>.......................................................................................................................................</div>
-                            <div>.......................................................................................................................................</div>
-                            <div>.......................................................................................................................................</div>
-                          </div>
-                        )}
+                        <div
+                          className="mt-0.5 pl-4 text-emerald-900"
+                          style={{ fontSize: "12pt" }}
+                        >
+                          <strong>Đáp án:</strong> {getOutlineAnswerText(q)}
+                        </div>
                       </div>
                     ))}
                   </div>

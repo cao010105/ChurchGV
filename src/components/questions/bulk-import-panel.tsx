@@ -200,7 +200,7 @@ export function BulkImportPanel({ onClose, onImported }: BulkImportPanelProps) {
             },
           ],
           statusText:
-            "Toàn bộ câu hỏi hợp lệ đã được lưu kèm liên kết Ngành – Lớp – Bài học (không tự động phê duyệt).",
+            "Toàn bộ câu hỏi hợp lệ đã được lưu kèm liên kết Ngành - Lớp - Bài học (không tự động phê duyệt).",
         });
         onImported();
       }
@@ -215,7 +215,7 @@ export function BulkImportPanel({ onClose, onImported }: BulkImportPanelProps) {
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
-              Nhập câu hỏi hàng loạt theo Ngành – Lớp – Bài học
+              Nhập câu hỏi hàng loạt theo Ngành - Lớp - Bài học
             </h2>
             <p className="text-xs text-slate-500">
               File mẫu động 6 sheet từ dữ liệu thật. Kiểm tra lỗi từng dòng và gửi vào hàng chờ phê duyệt (không tự duyệt).

@@ -232,7 +232,7 @@ export function ExamBuilderPanel({
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Tên đề thi (VD: Thi Học Kỳ I – Giáo Lý)"
+              placeholder="Tên đề thi (VD: Thi Học Kỳ I - Giáo Lý)"
               className="md:col-span-2"
             />
           </div>
@@ -289,7 +289,7 @@ export function ExamBuilderPanel({
 
             <div>
               <label className="mb-1 block text-[11px] text-[var(--color-text-secondary)]">
-                Số phiên bản đề (1–4)
+                Số phiên bản đề (1-4)
               </label>
               <Input
                 type="number"

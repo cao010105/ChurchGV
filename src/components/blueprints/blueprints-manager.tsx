@@ -132,7 +132,7 @@ export function BlueprintsManager({
 <head><meta charset="utf-8"><title>${bp.title}</title></head>
 <body style="font-family:'Times New Roman',Times,serif;font-size:13pt;line-height:1.45;padding:20px;">
   <div style="text-align:center;margin-bottom:16px;">
-    <div style="font-weight:bold;text-transform:uppercase;">GIÁO XỨ GÒ VẤP — BAN GIÁO LÝ</div>
+    <div style="font-weight:bold;text-transform:uppercase;">GIÁO XỨ GÒ VẤP - BAN GIÁO LÝ</div>
     <h2 style="margin:6px 0;text-transform:uppercase;">MA TRẬN ĐỀ THI: ${bp.title}</h2>
     <div style="font-size:12pt;">Mã: <strong>${bp.code}</strong> • Lớp: <strong>${bp.class_name}</strong> • Môn: <strong>${bp.subject_name}</strong></div>
     <div style="font-size:12pt;">Thời gian: <strong>${bp.duration_minutes} phút</strong> • Tổng số câu: <strong>${bp.validation.totalQuestions} câu</strong> • Tổng điểm: <strong>${bp.total_points} điểm</strong></div>
@@ -905,7 +905,7 @@ export function BlueprintsManager({
           <div className="w-full max-w-[210mm] rounded-xl bg-white shadow-2xl print:max-w-none print:shadow-none">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 print:hidden">
               <div className="text-sm font-bold text-slate-900">
-                Xem trước In Ma trận — {printBlueprint.title}
+                Xem trước In Ma trận - {printBlueprint.title}
               </div>
               <div className="flex items-center gap-2">
                 <Button
@@ -936,7 +936,7 @@ export function BlueprintsManager({
             >
               <div className="mb-5 border-b-2 border-slate-800 pb-3 text-center">
                 <div className="text-sm font-bold uppercase">
-                  GIÁO XỨ GÒ VẤP — BAN GIÁO LÝ
+                  GIÁO XỨ GÒ VẤP - BAN GIÁO LÝ
                 </div>
                 <h2 className="mt-1 text-lg font-bold uppercase">
                   MA TRẬN ĐỀ THI: {printBlueprint.title}

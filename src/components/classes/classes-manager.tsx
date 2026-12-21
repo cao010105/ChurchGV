@@ -159,7 +159,7 @@ export function ClassesManager({
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           Tổ chức theo cơ cấu 2 tầng: <strong>Ngành</strong> (Chiên, Ấu, Thiếu,
-          Nghĩa, Hiệp – Dự trưởng) → <strong>Lớp</strong> (Khai tâm 1, Khai tâm
+          Nghĩa, Hiệp - Dự trưởng) → <strong>Lớp</strong> (Khai tâm 1, Khai tâm
           2, Thêm sức 1, Thêm sức 2...).
         </p>
       </div>

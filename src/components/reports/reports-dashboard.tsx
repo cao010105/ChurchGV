@@ -201,7 +201,7 @@ export function ReportsDashboard({
                   className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50/60 p-2.5 text-rose-900"
                 >
                   <span>
-                    <strong>{s.blueprintTitle}</strong> — {s.topicName} (
+                    <strong>{s.blueprintTitle}</strong> - {s.topicName} (
                     {DIFFICULTY_LABELS[s.difficulty]})
                   </span>
                   <Badge variant="danger">Thiếu {s.missing} câu</Badge>

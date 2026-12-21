@@ -414,7 +414,7 @@ export function PriestEscalationsView({
                     </div>
                     {selected.step1History.map((h) => (
                       <div key={h.id}>
-                        • Bước {h.step_number} —{" "}
+                        • Bước {h.step_number} -{" "}
                         <strong>{h.reviewer_name}</strong>:{" "}
                         {h.reason || "Đã xử lý"}
                       </div>

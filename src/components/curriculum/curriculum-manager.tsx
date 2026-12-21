@@ -57,7 +57,7 @@ export function CurriculumManager({
   // School Year form + edit state
   const [editingYearId, setEditingYearId] = useState<string | null>(null);
   const [yrCode, setYrCode] = useState("2026-2027");
-  const [yrName, setYrName] = useState("Năm học 2026 – 2027");
+  const [yrName, setYrName] = useState("Năm học 2026 - 2027");
   const [yrStart, setYrStart] = useState("2026-09-01");
   const [yrEnd, setYrEnd] = useState("2027-05-31");
 
@@ -74,7 +74,7 @@ export function CurriculumManager({
   function resetYearForm() {
     setEditingYearId(null);
     setYrCode("2026-2027");
-    setYrName("Năm học 2026 – 2027");
+    setYrName("Năm học 2026 - 2027");
     setYrStart("2026-09-01");
     setYrEnd("2027-05-31");
   }
@@ -176,7 +176,7 @@ export function CurriculumManager({
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           Quản lý Năm học và tra cứu Chương trình chuẩn cố định Giáo Lý Hiệp
-          Thông 1 – 12. Việc gắn chương trình cho từng Lớp được thực hiện tại
+          Thông 1 - 12. Việc gắn chương trình cho từng Lớp được thực hiện tại
           mục Ngành &amp; Lớp học.
         </p>
       </div>

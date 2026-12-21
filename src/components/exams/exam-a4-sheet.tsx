@@ -394,7 +394,7 @@ export function ExamA4Document({
           </strong>
         </span>
         <span className="text-slate-500">
-          Tự động đẩy trọn câu sang trang mới — không cắt đôi đáp án
+          Tự động đẩy trọn câu sang trang mới - không cắt đôi đáp án
         </span>
       </div>
 
@@ -405,7 +405,7 @@ export function ExamA4Document({
           <div key={page.pageNumber} className="space-y-1">
             <div className="flex items-center justify-between px-1 font-sans text-[11px] font-semibold text-slate-600">
               <span>
-                Trang {page.pageNumber}/{pages.length} — Tờ {sheetNum} ({sideLabel})
+                Trang {page.pageNumber}/{pages.length} - Tờ {sheetNum} ({sideLabel})
               </span>
               <span>210 × 297 mm</span>
             </div>

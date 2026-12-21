@@ -193,7 +193,7 @@ export function buildEscalationNotification(params: {
         ? [{ label: "Người chuyển", value: params.escalatorName }]
         : []),
       { label: "Lý do chuyển", value: params.reason },
-      { label: "Cấp tiếp nhận", value: "Cha – Phê duyệt cấp cao" },
+      { label: "Cấp tiếp nhận", value: "Cha - Phê duyệt cấp cao" },
       ...(emailStatus ? [{ label: "Trạng thái Email", value: emailStatus }] : []),
     ],
     statusText:

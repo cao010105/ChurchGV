@@ -316,7 +316,7 @@ export function ExamListView({
                   <CardHeader className="py-3">
                     <CardTitle className="flex items-center gap-1.5 text-sm text-emerald-900">
                       <CheckCircle2 className="h-4 w-4" />
-                      Bảng Đáp án riêng – Mã đề {activeVersion.exam_code}
+                      Bảng Đáp án riêng - Mã đề {activeVersion.exam_code}
                     </CardTitle>
                     <CardDescription className="text-xs">
                       Đáp án đã tự động khớp theo thứ tự câu và phương án của mã

@@ -46,10 +46,10 @@ export const PAGE_GUIDES: Record<
   classes: {
     title: "Hướng dẫn quản lý Ngành & Lớp học",
     description:
-      "Chức năng này dùng để tổ chức Ngành, tạo các Lớp trực thuộc Ngành và gắn sẵn bộ Chương trình Giáo Lý Hiệp Thông 1 – 12 cho từng Lớp.",
+      "Chức năng này dùng để tổ chức Ngành, tạo các Lớp trực thuộc Ngành và gắn sẵn bộ Chương trình Giáo Lý Hiệp Thông 1 - 12 cho từng Lớp.",
     steps: [
       "Chọn loại cần tạo: Ngành (cấp cha) hoặc Lớp học (cấp con).",
-      "Nếu tạo Lớp, chọn Ngành trực thuộc, nhập Mã lớp, Tên lớp và chọn Chương trình học (Giáo Lý Hiệp Thông 1 – 12) + Môn học áp dụng.",
+      "Nếu tạo Lớp, chọn Ngành trực thuộc, nhập Mã lớp, Tên lớp và chọn Chương trình học (Giáo Lý Hiệp Thông 1 - 12) + Môn học áp dụng.",
       "Bấm Tạo mới để lưu lớp và tự động đồng bộ toàn bộ bài học Hiệp Thông vào lớp đó.",
       "Tại danh sách bên dưới, có thể đổi trạng thái Hoạt động / Lưu trữ khi cần.",
     ],
@@ -75,14 +75,14 @@ export const PAGE_GUIDES: Record<
   curriculum: {
     title: "Hướng dẫn Chương trình học & Năm học",
     description:
-      "Tra cứu Chương trình Chuẩn Cố định Giáo Lý Hiệp Thông 1 – 12 (theo TGP Sài Gòn) và quản lý danh sách Năm học.",
+      "Tra cứu Chương trình Chuẩn Cố định Giáo Lý Hiệp Thông 1 - 12 (theo TGP Sài Gòn) và quản lý danh sách Năm học.",
     steps: [
       "Chọn các nút Hiệp Thông 1 → 12 để xem danh sách bài học (Gặp gỡ) chuẩn theo sách giáo lý.",
       "Để gắn chương trình Hiệp Thông cho một lớp mới, vào mục Ngành & Lớp học khi tạo lớp.",
       "Ở phần Năm học bên dưới, nhập Mã năm học, Tên năm học, Ngày bắt đầu & Ngày kết thúc rồi bấm Lưu Năm học.",
       "Sử dụng nút Sửa hoặc Xóa trên từng dòng Năm học khi cần điều chỉnh.",
     ],
-    note: "Chương trình Giáo Lý Hiệp Thông 1 – 12 là danh mục chuẩn cố định toàn hệ thống, không thêm/sửa bài học tùy ý.",
+    note: "Chương trình Giáo Lý Hiệp Thông 1 - 12 là danh mục chuẩn cố định toàn hệ thống, không thêm/sửa bài học tùy ý.",
     result:
       "Năm học và khung chương trình chuẩn luôn thống nhất trên toàn hệ thống.",
   },
@@ -125,7 +125,7 @@ export const PAGE_GUIDES: Record<
       "Lọc danh sách hàng chờ bên trái theo Bước duyệt hoặc Ngành → Lớp.",
       "Nhấn chọn một câu hỏi để xem đầy đủ nội dung, phương án đáp án, giải thích, nguồn tham khảo và trạng thái gửi email.",
       "Kiểm tra độ chính xác giáo lý/Kinh Thánh và nhập nhận xét vào ô Nhận xét / Lý do.",
-      "Chọn hành động phù hợp: Phê duyệt, Yêu cầu chỉnh sửa, Từ chối, hoặc bấm Chuyển lên Cha – Phê duyệt cấp cao (bắt buộc nhập lý do) nếu câu hỏi khó hoặc cần Cha thẩm định.",
+      "Chọn hành động phù hợp: Phê duyệt, Yêu cầu chỉnh sửa, Từ chối, hoặc bấm Chuyển lên Cha - Phê duyệt cấp cao (bắt buộc nhập lý do) nếu câu hỏi khó hoặc cần Cha thẩm định.",
     ],
     note: "Bắt buộc nhập lý do khi Từ chối, Yêu cầu chỉnh sửa hoặc Chuyển lên Cha. Hành động Chuyển lên Cha không phải là phê duyệt câu hỏi. Nội dung Giáo lý / Kinh Thánh / Thần học bắt buộc qua 2 cấp duyệt.",
     result:
@@ -150,14 +150,14 @@ export const PAGE_GUIDES: Record<
   aiCenter: {
     title: "Hướng dẫn sử dụng Trung tâm AI",
     description:
-      "Tích hợp các trợ lý AI chuyên biệt hỗ trợ soạn thảo câu hỏi nháp, kiểm tra chất lượng & trùng lặp, tra cứu Kinh Thánh – Giáo lý, đọc tài liệu và đề xuất ma trận/đề thi.",
+      "Tích hợp các trợ lý AI chuyên biệt hỗ trợ soạn thảo câu hỏi nháp, kiểm tra chất lượng & trùng lặp, tra cứu Kinh Thánh - Giáo lý, đọc tài liệu và đề xuất ma trận/đề thi.",
     steps: [
       "Chọn tab công cụ bạn cần ở thanh trên: Tạo & Kiểm tra câu hỏi (gồm kiểm tra trùng lặp), Tri thức & Kinh Thánh, Tạo đề & Ma trận, Phân tích & Hỏi đáp.",
       "Với Tạo câu hỏi AI: chọn đúng Ngành → Lớp → Môn học → Chủ đề, nhập yêu cầu và bấm Tạo câu hỏi.",
       "Rà soát kỹ từng câu AI gợi ý, bỏ chọn câu chưa đạt rồi bấm Lưu bản nháp.",
       "Vào mục Câu hỏi của tôi để kiểm tra lần cuối và gửi phê duyệt theo đúng quy trình.",
     ],
-    note: "AI chỉ đóng vai trò trợ lý hỗ trợ soạn thảo và rà soát — AI tuyệt đối không tự phê duyệt câu hỏi và không thay thế thẩm quyền kiểm duyệt của Huynh trưởng và Cha.",
+    note: "AI chỉ đóng vai trò trợ lý hỗ trợ soạn thảo và rà soát - AI tuyệt đối không tự phê duyệt câu hỏi và không thay thế thẩm quyền kiểm duyệt của Huynh trưởng và Cha.",
     result:
       "Tiết kiệm thời gian soạn câu hỏi, phát hiện câu trùng lặp sớm và tra cứu tài liệu giáo lý chính xác hơn.",
   },
@@ -233,7 +233,7 @@ export const PAGE_GUIDES: Record<
       "Quan sát cột phải (Xem trước chuẩn A4 210 × 297 mm) và vạch ngắt trang để kiểm tra bố cục trang 1, trang 2.",
       "Khi đã hài lòng, bấm Khóa đề để cố định nội dung, sau đó chọn loại tài liệu (Đề thi, Đáp án, Đề kèm đáp án...) và bấm DOCX, PDF hoặc In A4.",
     ],
-    note: "Khi bấm In A4, hệ thống đã căn lề chuẩn A4 và tự động sang trang không cắt đôi câu hỏi — bạn chỉ cần nhấn In ngay.",
+    note: "Khi bấm In A4, hệ thống đã căn lề chuẩn A4 và tự động sang trang không cắt đôi câu hỏi - bạn chỉ cần nhấn In ngay.",
     result:
       "Nhận tệp Word (.docx), PDF (.pdf) hoặc bản in A4 chuẩn mẫu Nhà thờ, sẵn sàng phát cho học viên.",
   },

@@ -236,7 +236,7 @@ export function ApprovalCenter({
         setEscalateOpen(false);
         setEscalateReason("");
         setSuccess(
-          `Đã chuyển câu hỏi ${selected.question.code} lên Cha – Phê duyệt cấp cao.`
+          `Đã chuyển câu hỏi ${selected.question.code} lên Cha - Phê duyệt cấp cao.`
         );
         notify(
           buildEscalationNotification({
@@ -469,7 +469,7 @@ export function ApprovalCenter({
                     {selected.version.passage_text}
                     {selected.version.scripture_citation && (
                       <div className="mt-1 text-right text-xs font-semibold not-italic">
-                        — {selected.version.scripture_citation}
+                        - {selected.version.scripture_citation}
                       </div>
                     )}
                   </blockquote>
@@ -617,7 +617,7 @@ export function ApprovalCenter({
                           }}
                         >
                           <ArrowUpRight className="h-4 w-4" />
-                          Chuyển lên Cha – Phê duyệt cấp cao
+                          Chuyển lên Cha - Phê duyệt cấp cao
                         </Button>
                       )}
                     </div>
@@ -636,7 +636,7 @@ export function ApprovalCenter({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Chuyển lên Cha – Phê duyệt cấp cao
+                  Chuyển lên Cha - Phê duyệt cấp cao
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Câu hỏi {selected.question.code} • Chuyển cấp không phải là phê

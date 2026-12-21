@@ -16,7 +16,7 @@ import {
 import { BookMarked, Lock } from "lucide-react";
 
 /**
- * Read-only reference view for the fixed Giáo Lý Hiệp Thông 1 – 12 curriculum (TGP Sài Gòn).
+ * Read-only reference view for the fixed Giáo Lý Hiệp Thông 1 - 12 curriculum (TGP Sài Gòn).
  * Assigning a curriculum level to a Class is done directly in Ngành & Lớp học (/classes).
  */
 export function HiepThongPresetPanel() {
@@ -36,7 +36,7 @@ export function HiepThongPresetPanel() {
           </div>
           <div>
             <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-              Chương trình Chuẩn Cố định: Giáo Lý Hiệp Thông 1 – 12
+              Chương trình Chuẩn Cố định: Giáo Lý Hiệp Thông 1 - 12
               <Badge variant="navy" className="gap-1">
                 <Lock className="h-3 w-3" /> Chỉ xem • Chuẩn TGP Sài Gòn
               </Badge>
@@ -71,7 +71,7 @@ export function HiepThongPresetPanel() {
         <div className="rounded-xl border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 text-xs">
             <span className="font-semibold text-slate-800">
-              {levelSpec.name} — {levelSpec.lessons.length} Gặp gỡ (Bài học &amp; Chủ đề cố định)
+              {levelSpec.name} - {levelSpec.lessons.length} Gặp gỡ (Bài học &amp; Chủ đề cố định)
             </span>
             <span className="text-slate-500">
               Gợi ý lớp: {levelSpec.suggestedClassNames.join(" / ")}

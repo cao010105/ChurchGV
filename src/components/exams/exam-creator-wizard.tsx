@@ -334,7 +334,7 @@ export function ExamCreatorWizard({
                     <Input
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="VD: Kiểm tra Giữa Học kỳ 1 – Lớp Thêm sức 1"
+                      placeholder="VD: Kiểm tra Giữa Học kỳ 1 - Lớp Thêm sức 1"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -478,7 +478,7 @@ export function ExamCreatorWizard({
                   {sourceMode === "OUTLINE" ? (
                     matchingOutlines.length === 0 ? (
                       <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
-                        Lớp <strong>{selectedClass?.name}</strong> – Môn{" "}
+                        Lớp <strong>{selectedClass?.name}</strong> - Môn{" "}
                         <strong>{selectedSubject?.name}</strong> chưa có Đề
                         cương Ôn tập nào. Hãy vào mục{" "}
                         <a href="/outlines" className="font-semibold underline">
@@ -557,7 +557,7 @@ export function ExamCreatorWizard({
                                   <option value="">-- Tự nhập số câu rút ngẫu nhiên bên dưới --</option>
                                   {matchingBlueprints.map((bp) => (
                                     <option key={bp.id} value={bp.id}>
-                                      {bp.title} — {bp.validation.totalQuestions} câu / {bp.total_points}đ
+                                      {bp.title} - {bp.validation.totalQuestions} câu / {bp.total_points}đ
                                     </option>
                                   ))}
                                 </select>
@@ -681,7 +681,7 @@ export function ExamCreatorWizard({
                     </div>
                     <div>
                       <label className="mb-1.5 block text-xs font-medium">
-                        Số mã đề (1–10)
+                        Số mã đề (1-10)
                       </label>
                       <Input
                         type="number"
