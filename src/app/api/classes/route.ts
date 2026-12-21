@@ -3,6 +3,7 @@ import { getCurrentActor } from "@/lib/auth/session";
 import { handleApiError } from "@/lib/http";
 import { assertPermission } from "@/lib/rbac/authorization";
 import { createClass, listClassesForActor } from "@/lib/services/class-service";
+import { syncHiepThongLevelToClass } from "@/lib/services/curriculum-service";
 import { departmentClassService } from "@/modules/classes/application/department-class-service";
 
 export async function GET(req: Request) {
@@ -40,9 +41,39 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const actor = await getCurrentActor();
-    const body = await req.json();
+    const body = (await req.json()) as {
+      curriculum_level?: number | string;
+      curriculum_subject_id?: string;
+      [key: string]: unknown;
+    };
     const created = await createClass(actor, body);
-    return NextResponse.json({ class: created }, { status: 201 });
+
+    let syncedCurriculum: {
+      levelName: string;
+      lessonsCreated: number;
+      topicsCreated: number;
+      totalInLevel: number;
+    } | null = null;
+
+    const levelNum = Number(body.curriculum_level);
+    if (
+      created.node_type === "CLASS" &&
+      Number.isInteger(levelNum) &&
+      levelNum >= 1 &&
+      levelNum <= 12
+    ) {
+      syncedCurriculum = await syncHiepThongLevelToClass(actor, {
+        department_id: created.parent_id,
+        class_id: created.id,
+        subject_id: body.curriculum_subject_id || "sub_giao_ly",
+        level: levelNum,
+      });
+    }
+
+    return NextResponse.json(
+      { class: created, syncedCurriculum },
+      { status: 201 }
+    );
   } catch (err) {
     return handleApiError(err);
   }

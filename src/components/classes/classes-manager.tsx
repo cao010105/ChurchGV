@@ -9,6 +9,8 @@ import { useGlobalNotification } from "@/components/notifications/global-notific
 import { buildClassCreatedNotification } from "@/components/notifications/notification-queue";
 import { GuidePanel } from "@/components/shared/guide-panel";
 import { PAGE_GUIDES } from "@/lib/constants/page-guides";
+import { HIEP_THONG_LEVELS } from "@/lib/constants/hiep-thong-curriculum";
+import { getFixedSystemSubjects } from "@/lib/constants/subjects";
 import { formatStatusLabel } from "@/lib/ui/labels";
 import {
   Card,
@@ -38,6 +40,11 @@ export function ClassesManager({
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [curriculumLevel, setCurriculumLevel] = useState<string>("");
+  const fixedSubjects = getFixedSystemSubjects();
+  const [curriculumSubjectId, setCurriculumSubjectId] = useState<string>(
+    fixedSubjects[0]?.id ?? "sub_giao_ly"
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -68,6 +75,14 @@ export function ClassesManager({
           node_type: nodeType,
           parent_id: nodeType === "CLASS" ? parentId : "",
           description,
+          curriculum_level:
+            nodeType === "CLASS" && curriculumLevel
+              ? Number(curriculumLevel)
+              : undefined,
+          curriculum_subject_id:
+            nodeType === "CLASS" && curriculumLevel
+              ? curriculumSubjectId
+              : undefined,
         }),
       });
       const data = await res.json();
@@ -87,10 +102,14 @@ export function ClassesManager({
         setCode("");
         setName("");
         setDescription("");
+        setCurriculumLevel("");
+        const syncedMsg = data.syncedCurriculum
+          ? ` Đã tự động gắn ${data.syncedCurriculum.levelName} (${data.syncedCurriculum.lessonsCreated} bài học & chủ đề).`
+          : "";
         setSuccess(
-          nodeType === "SECTOR"
+          (nodeType === "SECTOR"
             ? `Đã tạo ngành "${data.class.name}" thành công.`
-            : `Đã tạo lớp "${data.class.name}" thành công.`
+            : `Đã tạo lớp "${data.class.name}" thành công.`) + syncedMsg
         );
         notify(
           buildClassCreatedNotification({
@@ -232,6 +251,46 @@ export function ClassesManager({
                   required
                 />
               </div>
+
+              {nodeType === "CLASS" && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Chương trình học (Giáo Lý Hiệp Thông)
+                    </label>
+                    <select
+                      value={curriculumLevel}
+                      onChange={(e) => setCurriculumLevel(e.target.value)}
+                      className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    >
+                      <option value="">-- Chưa chọn chương trình --</option>
+                      {HIEP_THONG_LEVELS.map((lv) => (
+                        <option key={lv.level} value={String(lv.level)}>
+                          {lv.name} ({lv.lessons.length} Gặp gỡ)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Môn học áp dụng
+                    </label>
+                    <select
+                      value={curriculumSubjectId}
+                      onChange={(e) => setCurriculumSubjectId(e.target.value)}
+                      disabled={!curriculumLevel}
+                      className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                    >
+                      {fixedSubjects.map((sub) => (
+                        <option key={sub.id} value={sub.id}>
+                          {sub.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
 
               <div className="md:col-span-2 lg:col-span-3">
                 <label className="mb-1 block text-xs font-medium text-slate-700">
