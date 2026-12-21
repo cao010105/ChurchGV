@@ -86,7 +86,6 @@ export function CurriculumManager({
   const [topics, setTopics] = useState(initialTopics);
   const [yearsPage, setYearsPage] = useState(1);
   const [termsPage, setTermsPage] = useState(1);
-  const [lessonsPage, setLessonsPage] = useState(1);
   const [topicsPage, setTopicsPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -112,20 +111,6 @@ export function CurriculumManager({
   const [termName, setTermName] = useState("Học kỳ 1");
   const [termStart, setTermStart] = useState("2026-09-01");
   const [termEnd, setTermEnd] = useState("2027-01-15");
-
-  // Lesson form + edit state (Hierarchical Ngành → Lớp)
-  const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
-  const [lsnDeptId, setLsnDeptId] = useState("");
-  const [lsnClassId, setLsnClassId] = useState("");
-  const [lsnSubjectId, setLsnSubjectId] = useState(subjects[0]?.id ?? "");
-  const [lsnChapter, setLsnChapter] = useState("");
-  const [lsnNumber, setLsnNumber] = useState("1");
-  const [lsnTitle, setLsnTitle] = useState("");
-  const [lsnKeyPoints, setLsnKeyPoints] = useState("");
-  const [lsnScripture, setLsnScripture] = useState("");
-  const [lsnCharacters, setLsnCharacters] = useState("");
-  const [lsnEvents, setLsnEvents] = useState("");
-  const [lsnObjectives, setLsnObjectives] = useState("");
 
   // Topic form + edit state (Hierarchical Ngành → Lớp → Bài học)
   const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
@@ -153,7 +138,6 @@ export function CurriculumManager({
 
   const pagedYears = paginateItems(schoolYears, yearsPage, DEFAULT_PAGE_SIZE);
   const pagedTerms = paginateItems(terms, termsPage, DEFAULT_PAGE_SIZE);
-  const pagedLessons = paginateItems(lessons, lessonsPage, DEFAULT_PAGE_SIZE);
   const pagedTopics = paginateItems(topics, topicsPage, DEFAULT_PAGE_SIZE);
 
   async function refresh() {
@@ -322,35 +306,6 @@ export function CurriculumManager({
     setTermName(t.name);
     setTermStart(t.start_date);
     setTermEnd(t.end_date);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function resetLessonForm() {
-    setEditingLessonId(null);
-    setLsnChapter("");
-    setLsnNumber("1");
-    setLsnTitle("");
-    setLsnKeyPoints("");
-    setLsnScripture("");
-    setLsnCharacters("");
-    setLsnEvents("");
-    setLsnObjectives("");
-  }
-
-  function startEditLesson(l: LessonRecord) {
-    const cls = classById.get(l.class_id);
-    setEditingLessonId(l.id);
-    setLsnDeptId(cls?.parent_id ?? "");
-    setLsnClassId(l.class_id);
-    setLsnSubjectId(l.subject_id);
-    setLsnChapter(l.chapter_name);
-    setLsnNumber(String(l.lesson_number));
-    setLsnTitle(l.title);
-    setLsnKeyPoints(l.key_points);
-    setLsnScripture(l.scripture_refs);
-    setLsnCharacters(l.characters);
-    setLsnEvents(l.events);
-    setLsnObjectives(l.objectives);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -873,223 +828,6 @@ export function CurriculumManager({
             canCreate={canCreate}
             onSynced={refresh}
           />
-          {(canCreate || (editingLessonId && canEdit)) && (
-            <Card>
-              <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
-                <CardTitle>
-                  {editingLessonId ? "Chỉnh sửa Bài học" : "Thêm Bài học mới"}
-                </CardTitle>
-                {editingLessonId && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={resetLessonForm}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Hủy sửa
-                  </Button>
-                )}
-              </CardHeader>
-              <CardContent>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const payload = {
-                      department_id: lsnDeptId,
-                      class_id: lsnClassId,
-                      subject_id: lsnSubjectId,
-                      chapter_name: lsnChapter,
-                      lesson_number: Number(lsnNumber),
-                      title: lsnTitle,
-                      key_points: lsnKeyPoints,
-                      scripture_refs: lsnScripture,
-                      characters: lsnCharacters,
-                      events: lsnEvents,
-                      objectives: lsnObjectives,
-                    };
-                    if (editingLessonId) {
-                      const ok = await patchEntity(
-                        "lesson",
-                        editingLessonId,
-                        payload,
-                        `Đã cập nhật bài học "${lsnTitle}".`
-                      );
-                      if (ok) resetLessonForm();
-                    } else {
-                      const res = await postEntity(
-                        "lesson",
-                        payload,
-                        `Đã thêm bài học "${lsnTitle}".`
-                      );
-                      if (res.ok) resetLessonForm();
-                    }
-                  }}
-                  className="grid gap-3 md:grid-cols-3"
-                >
-                  <div className="md:col-span-2">
-                    <DepartmentClassSelector
-                      departmentId={lsnDeptId}
-                      classId={lsnClassId}
-                      onDepartmentChange={setLsnDeptId}
-                      onClassChange={setLsnClassId}
-                      allClasses={classes}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[var(--color-text-primary)]">
-                      Môn học *
-                    </label>
-                    <select
-                      value={lsnSubjectId}
-                      onChange={(e) => setLsnSubjectId(e.target.value)}
-                      className="h-10 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
-                    >
-                      {subjects.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <Input
-                    value={lsnChapter}
-                    onChange={(e) => setLsnChapter(e.target.value)}
-                    placeholder="Tên chương (VD: Phần I - Bí tích)"
-                  />
-                  <Input
-                    type="number"
-                    min={1}
-                    value={lsnNumber}
-                    onChange={(e) => setLsnNumber(e.target.value)}
-                    placeholder="Số bài"
-                    required
-                  />
-                  <Input
-                    value={lsnTitle}
-                    onChange={(e) => setLsnTitle(e.target.value)}
-                    placeholder="Tên bài học *"
-                    required
-                    className="md:col-span-2"
-                  />
-                  <Input
-                    value={lsnScripture}
-                    onChange={(e) => setLsnScripture(e.target.value)}
-                    placeholder="Câu Kinh Thánh liên quan (VD: Mt 28,19)"
-                  />
-                  <Input
-                    value={lsnCharacters}
-                    onChange={(e) => setLsnCharacters(e.target.value)}
-                    placeholder="Nhân vật (VD: Môsê, Thánh Phêrô)"
-                  />
-                  <Input
-                    value={lsnEvents}
-                    onChange={(e) => setLsnEvents(e.target.value)}
-                    placeholder="Sự kiện trọng tâm"
-                  />
-                  <Input
-                    value={lsnKeyPoints}
-                    onChange={(e) => setLsnKeyPoints(e.target.value)}
-                    placeholder="Nội dung trọng tâm bài học"
-                    className="md:col-span-2"
-                  />
-                  <Input
-                    value={lsnObjectives}
-                    onChange={(e) => setLsnObjectives(e.target.value)}
-                    placeholder="Mục tiêu bài học"
-                  />
-                  <Button type="submit" disabled={saving}>
-                    {editingLessonId ? "Lưu thay đổi Bài học" : "Lưu Bài học"}
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-          )}
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Danh sách Bài học ({lessons.length})</CardTitle>
-            </CardHeader>
-            <CardContent className="divide-y divide-slate-100 text-sm">
-              {lessons.length === 0 ? (
-                <p className="py-6 text-center text-slate-500">
-                  Chưa có bài học nào.
-                </p>
-              ) : (
-                <>
-                  {pagedLessons.items.map((l) => (
-                    <div
-                      key={l.id}
-                      className="flex items-start justify-between gap-3 py-3"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="navy">Bài {l.lesson_number}</Badge>
-                          <span className="font-semibold text-slate-900">
-                            {l.title}
-                          </span>
-                          <span className="text-xs text-slate-500">
-                            ({classMap.get(l.class_id)} • {subjectMap.get(l.subject_id)})
-                          </span>
-                        </div>
-                        {l.key_points && (
-                          <p className="mt-1 text-xs text-slate-600">
-                            <strong>Trọng tâm:</strong> {l.key_points}
-                          </p>
-                        )}
-                        {l.scripture_refs && (
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            <strong>Kinh Thánh:</strong> {l.scripture_refs}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        {canEdit && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => startEditLesson(l)}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Sửa
-                          </Button>
-                        )}
-                        {canDelete && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                            onClick={async () => {
-                              const ok = await deleteEntity(
-                                "lesson",
-                                l.id,
-                                `bài học "${l.title}"`
-                              );
-                              if (ok && editingLessonId === l.id) {
-                                resetLessonForm();
-                              }
-                            }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Xóa
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                  <Pagination
-                    page={pagedLessons.page}
-                    pageSize={DEFAULT_PAGE_SIZE}
-                    total={pagedLessons.total}
-                    onPageChange={setLessonsPage}
-                  />
-                </>
-              )}
-            </CardContent>
-          </Card>
         </div>
       )}
 
