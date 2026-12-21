@@ -10,6 +10,13 @@ export const generateExamSchema = z
     term_id: z.string().optional().default(""),
     blueprint_id: z.string().optional().default(""),
     outline_id: z.string().optional().default(""),
+    random_counts: z
+      .object({
+        mcq: z.coerce.number().int().min(0).max(200).default(10),
+        essay: z.coerce.number().int().min(0).max(100).default(3),
+        prayer: z.coerce.number().int().min(0).max(50).default(1),
+      })
+      .optional(),
     selected_lesson_ids: z.array(z.string()).optional().default([]),
     require_lessons: z.boolean().optional().default(false),
     selected_topic_ids: z.array(z.string()).optional().default([]),

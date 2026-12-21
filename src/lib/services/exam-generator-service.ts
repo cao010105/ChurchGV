@@ -133,6 +133,12 @@ export class ExamGeneratorService {
     let selectedOutlineTitle = "";
     if (input.outline_id) {
       const outline = await getStudyOutlineWithQuestions(active, input.outline_id);
+      if (input.department_id && outline.department_id && outline.department_id !== input.department_id) {
+        throw new BusinessRuleError(
+          "Đề cương được chọn không thuộc Ngành hiện tại.",
+          "OUTLINE_DEPARTMENT_MISMATCH"
+        );
+      }
       if (outline.class_id !== input.class_id) {
         throw new BusinessRuleError(
           "Đề cương được chọn không thuộc Lớp học hiện tại.",
@@ -210,18 +216,87 @@ export class ExamGeneratorService {
       selected_topic_names: selectedTopics.map((t) => t.name),
     };
 
+    const isDirectOutlineRandom =
+      input.selection_mode === "AUTO" &&
+      !input.blueprint_id &&
+      Boolean(input.outline_id);
+
     const isDirectLessonRandom =
       input.selection_mode === "AUTO" &&
       !input.blueprint_id &&
+      !isDirectOutlineRandom &&
       selectedLessons.length > 0;
 
     const isDirectTopicRandom =
       input.selection_mode === "AUTO" &&
       !input.blueprint_id &&
+      !isDirectOutlineRandom &&
       !isDirectLessonRandom &&
       selectedTopics.length > 0;
 
-    if (
+    if (isDirectOutlineRandom) {
+      const counts = input.random_counts ?? { mcq: 10, essay: 3, prayer: 1 };
+      const totalNeed = counts.mcq + counts.essay + counts.prayer;
+      if (totalNeed <= 0) {
+        throw new BusinessRuleError(
+          "Tổng số câu cần rút từ Đề cương phải lớn hơn 0.",
+          "EMPTY_OUTLINE_RANDOM_COUNTS"
+        );
+      }
+      const perPoint = Number((input.total_points / totalNeed).toFixed(4));
+      const tsNow = nowIso();
+      const synthetic: ExamBlueprintItemRecord[] = [];
+      if (counts.mcq > 0) {
+        synthetic.push({
+          id: "syn_mcq",
+          blueprint_id: "",
+          topic_id: "",
+          lesson_id: "",
+          difficulty_level: "REMEMBER",
+          question_type: "SINGLE_CHOICE",
+          question_count: counts.mcq,
+          points_per_question: perPoint,
+          total_points: Number((counts.mcq * perPoint).toFixed(2)),
+          created_at: tsNow,
+          updated_at: tsNow,
+        });
+      }
+      if (counts.essay > 0) {
+        synthetic.push({
+          id: "syn_essay",
+          blueprint_id: "",
+          topic_id: "",
+          lesson_id: "",
+          difficulty_level: "UNDERSTAND",
+          question_type: "SHORT_ESSAY",
+          question_count: counts.essay,
+          points_per_question: perPoint,
+          total_points: Number((counts.essay * perPoint).toFixed(2)),
+          created_at: tsNow,
+          updated_at: tsNow,
+        });
+      }
+      if (counts.prayer > 0) {
+        synthetic.push({
+          id: "syn_prayer",
+          blueprint_id: "",
+          topic_id: "",
+          lesson_id: "",
+          difficulty_level: "APPLY",
+          question_type: "PASSAGE_SCRIPTURE",
+          question_count: counts.prayer,
+          points_per_question: perPoint,
+          total_points: Number((counts.prayer * perPoint).toFixed(2)),
+          created_at: tsNow,
+          updated_at: tsNow,
+        });
+      }
+      blueprintItems = synthetic;
+      blueprintSnapshot = {
+        ...blueprintSnapshot,
+        random_counts: counts,
+      };
+    } else if (
       input.selection_mode !== "MANUAL" &&
       !isDirectLessonRandom &&
       !isDirectTopicRandom

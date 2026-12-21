@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/card";
 import {
   BookOpen,
+  Download,
   Eye,
   Printer,
   Shuffle,
@@ -125,6 +126,126 @@ export function OutlinesManager({
       });
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  function buildOutlineDocHtml(
+    outline: StudyOutlineWithQuestions,
+    includeAnswers: boolean
+  ) {
+    const mcqs = outline.questions.filter(
+      (q) => getQuestionCategoryGroup(q.question_type) === "MCQ"
+    );
+    const essays = outline.questions.filter(
+      (q) => getQuestionCategoryGroup(q.question_type) === "ESSAY"
+    );
+    const prayers = outline.questions.filter(
+      (q) => getQuestionCategoryGroup(q.question_type) === "PRAYER"
+    );
+
+    const mcqHtml = mcqs.length
+      ? `<h3>I. PHẦN TRẮC NGHIỆM (${mcqs.length} câu)</h3>` +
+        mcqs
+          .map(
+            (q, i) => `
+          <div style="margin-bottom:8px;">
+            <div style="font-size:13pt;"><strong>Câu ${i + 1}:</strong> ${q.stem_html}</div>
+            <div style="font-size:12pt;padding-left:16px;">
+              ${q.options
+                .map(
+                  (opt) =>
+                    `<div${includeAnswers && opt.is_correct ? ' style="font-weight:bold;color:#065f46;"' : ""}><strong>${opt.option_key}.</strong> ${opt.content_html}</div>`
+                )
+                .join("")}
+            </div>
+          </div>`
+          )
+          .join("")
+      : "";
+
+    const essayHtml = essays.length
+      ? `<h3>II. PHẦN TỰ LUẬN (${essays.length} câu)</h3>` +
+        essays
+          .map(
+            (q, i) => `
+          <div style="margin-bottom:10px;">
+            <div style="font-size:13pt;"><strong>Câu ${i + 1}:</strong> ${q.stem_html}</div>
+            ${
+              includeAnswers && q.answer_key_text
+                ? `<div style="font-size:12pt;color:#065f46;padding-left:12px;"><strong>Đáp án gợi ý:</strong> ${q.answer_key_text}</div>`
+                : `<div style="font-size:12pt;color:#666;padding-left:12px;">.......................................................................................................................................<br/>.......................................................................................................................................</div>`
+            }
+          </div>`
+          )
+          .join("")
+      : "";
+
+    const prayerHtml = prayers.length
+      ? `<h3>III. PHẦN CÂU KINH (${prayers.length} câu)</h3>` +
+        prayers
+          .map(
+            (q, i) => `
+          <div style="margin-bottom:10px;">
+            <div style="font-size:13pt;"><strong>Câu ${i + 1}:</strong> ${q.stem_html}</div>
+            ${
+              includeAnswers && q.answer_key_text
+                ? `<div style="font-size:12pt;color:#065f46;padding-left:12px;"><strong>Nội dung Kinh / Đáp án:</strong> ${q.answer_key_text}</div>`
+                : `<div style="font-size:12pt;color:#666;padding-left:12px;">.......................................................................................................................................<br/>.......................................................................................................................................<br/>.......................................................................................................................................</div>`
+            }
+          </div>`
+          )
+          .join("")
+      : "";
+
+    return `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>${outline.title}</title></head>
+<body style="font-family:'Times New Roman',Times,serif;line-height:1.45;padding:20px;">
+  <div style="text-align:center;border-bottom:2px solid #222;padding-bottom:10px;margin-bottom:14px;">
+    <div style="font-weight:bold;text-transform:uppercase;">GIÁO XỨ GÒ VẤP — BAN GIÁO LÝ</div>
+    <h2 style="margin:6px 0;text-transform:uppercase;">${outline.title}</h2>
+    <div style="font-size:12pt;">Lớp: <strong>${outline.class_name}</strong> • Môn: <strong>${outline.subject_name}</strong> • Tổng số: <strong>${outline.questions.length} câu</strong></div>
+  </div>
+  ${mcqHtml}
+  ${essayHtml}
+  ${prayerHtml}
+</body>
+</html>`;
+  }
+
+  function downloadOutlineDoc(
+    outline: StudyOutlineWithQuestions,
+    includeAnswers: boolean
+  ) {
+    const html = buildOutlineDocHtml(outline, includeAnswers);
+    const blob = new Blob(["\ufeff", html], {
+      type: "application/msword;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${outline.title.replace(/[^\p{L}\p{N}_-]+/gu, "-")}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleDownloadFromList(id: string) {
+    setLoadingPreview(true);
+    try {
+      const res = await fetch(`/api/outlines/${id}`);
+      const data = await res.json();
+      if (!res.ok) {
+        notifyError({
+          title: "Không tải được Đề cương",
+          message: data.error ?? "Lỗi tải chi tiết đề cương.",
+        });
+        return;
+      }
+      downloadOutlineDoc(data.outline, false);
+    } finally {
+      setLoadingPreview(false);
     }
   }
 
@@ -434,6 +555,15 @@ export function OutlinesManager({
                       <Eye className="h-4 w-4" />
                       Xem &amp; In A4
                     </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={loadingPreview}
+                      onClick={() => handleDownloadFromList(o.id)}
+                    >
+                      <Download className="h-4 w-4" />
+                      Tải file
+                    </Button>
                     {canDelete && (
                       <Button
                         size="sm"
@@ -477,6 +607,16 @@ export function OutlinesManager({
                   />
                   Hiện đáp án (bản Giáo lý viên)
                 </label>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    downloadOutlineDoc(previewOutline, showAnswersInPrint)
+                  }
+                >
+                  <Download className="h-4 w-4" />
+                  Tải file (.doc)
+                </Button>
                 <Button size="sm" onClick={() => window.print()}>
                   <Printer className="h-4 w-4" />
                   In Đề cương (A4)

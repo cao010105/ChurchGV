@@ -40,6 +40,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   ShieldCheck,
+  Printer,
+  Download,
   X,
 } from "lucide-react";
 
@@ -109,7 +111,64 @@ export function BlueprintsManager({
 
   const [loading, setLoading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [printBlueprint, setPrintBlueprint] =
+    useState<BlueprintWithDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  function downloadBlueprintDoc(bp: BlueprintWithDetails) {
+    const rowsHtml = bp.validation.cells
+      .map(
+        (c, i) => `
+      <tr>
+        <td style="border:1px solid #333;padding:6px 10px;text-align:center;">${i + 1}</td>
+        <td style="border:1px solid #333;padding:6px 10px;">${getQuestionGroupLabelFromType(c.questionType)}</td>
+        <td style="border:1px solid #333;padding:6px 10px;text-align:center;">${c.required}</td>
+        <td style="border:1px solid #333;padding:6px 10px;text-align:center;">${c.points} điểm</td>
+      </tr>`
+      )
+      .join("");
+    const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>${bp.title}</title></head>
+<body style="font-family:'Times New Roman',Times,serif;font-size:13pt;line-height:1.45;padding:20px;">
+  <div style="text-align:center;margin-bottom:16px;">
+    <div style="font-weight:bold;text-transform:uppercase;">GIÁO XỨ GÒ VẤP — BAN GIÁO LÝ</div>
+    <h2 style="margin:6px 0;text-transform:uppercase;">MA TRẬN ĐỀ THI: ${bp.title}</h2>
+    <div style="font-size:12pt;">Mã: <strong>${bp.code}</strong> • Lớp: <strong>${bp.class_name}</strong> • Môn: <strong>${bp.subject_name}</strong></div>
+    <div style="font-size:12pt;">Thời gian: <strong>${bp.duration_minutes} phút</strong> • Tổng số câu: <strong>${bp.validation.totalQuestions} câu</strong> • Tổng điểm: <strong>${bp.total_points} điểm</strong></div>
+  </div>
+  <table style="width:100%;border-collapse:collapse;font-size:12pt;">
+    <thead>
+      <tr style="background:#f1f5f9;">
+        <th style="border:1px solid #333;padding:6px 10px;">STT</th>
+        <th style="border:1px solid #333;padding:6px 10px;text-align:left;">Loại câu hỏi</th>
+        <th style="border:1px solid #333;padding:6px 10px;">Số câu</th>
+        <th style="border:1px solid #333;padding:6px 10px;">Số điểm</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+      <tr style="font-weight:bold;background:#f8fafc;">
+        <td colspan="2" style="border:1px solid #333;padding:6px 10px;text-align:right;">TỔNG CỘNG</td>
+        <td style="border:1px solid #333;padding:6px 10px;text-align:center;">${bp.validation.totalQuestions} câu</td>
+        <td style="border:1px solid #333;padding:6px 10px;text-align:center;">${bp.total_points} điểm</td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>`;
+    const blob = new Blob(["\ufeff", html], {
+      type: "application/msword;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${bp.code || "ma-tran-de-thi"}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
   const [success, setSuccess] = useState<string | null>(null);
   const { notifySuccess, notifyError, confirm } = useGlobalNotification();
 
@@ -702,6 +761,22 @@ export function BlueprintsManager({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setPrintBlueprint(bp)}
+                  >
+                    <Printer className="h-4 w-4" />
+                    In A4
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => downloadBlueprintDoc(bp)}
+                  >
+                    <Download className="h-4 w-4" />
+                    Tải file
+                  </Button>
                   {canEdit && bp.status !== "VALIDATED" && (
                     <Button
                       size="sm"
@@ -805,6 +880,133 @@ export function BlueprintsManager({
           </>
         )}
       </div>
+
+      {printBlueprint && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4 print:static print:bg-white print:p-0">
+          <style jsx global>{`
+            @media print {
+              body * {
+                visibility: hidden !important;
+              }
+              .blueprint-print-area,
+              .blueprint-print-area * {
+                visibility: visible !important;
+              }
+              .blueprint-print-area {
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 14mm !important;
+              }
+            }
+          `}</style>
+          <div className="w-full max-w-[210mm] rounded-xl bg-white shadow-2xl print:max-w-none print:shadow-none">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 print:hidden">
+              <div className="text-sm font-bold text-slate-900">
+                Xem trước In Ma trận — {printBlueprint.title}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => downloadBlueprintDoc(printBlueprint)}
+                >
+                  <Download className="h-4 w-4" />
+                  Tải file (.doc)
+                </Button>
+                <Button size="sm" onClick={() => window.print()}>
+                  <Printer className="h-4 w-4" />
+                  In ngay (A4)
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPrintBlueprint(null)}
+                >
+                  <X className="h-4 w-4" />
+                  Đóng
+                </Button>
+              </div>
+            </div>
+            <div
+              className="blueprint-print-area bg-white p-8 text-slate-900"
+              style={{ fontFamily: '"Times New Roman", Times, serif' }}
+            >
+              <div className="mb-5 border-b-2 border-slate-800 pb-3 text-center">
+                <div className="text-sm font-bold uppercase">
+                  GIÁO XỨ GÒ VẤP — BAN GIÁO LÝ
+                </div>
+                <h2 className="mt-1 text-lg font-bold uppercase">
+                  MA TRẬN ĐỀ THI: {printBlueprint.title}
+                </h2>
+                <div className="mt-1 text-xs">
+                  Mã: <strong>{printBlueprint.code}</strong> • Lớp:{" "}
+                  <strong>{printBlueprint.class_name}</strong> • Môn:{" "}
+                  <strong>{printBlueprint.subject_name}</strong>
+                </div>
+                <div className="mt-0.5 text-xs">
+                  Thời gian: <strong>{printBlueprint.duration_minutes} phút</strong>{" "}
+                  • Tổng số câu:{" "}
+                  <strong>{printBlueprint.validation.totalQuestions} câu</strong> •
+                  Tổng điểm: <strong>{printBlueprint.total_points} điểm</strong>
+                </div>
+              </div>
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th className="border border-slate-700 px-3 py-2 text-center">
+                      STT
+                    </th>
+                    <th className="border border-slate-700 px-3 py-2 text-left">
+                      Loại câu hỏi
+                    </th>
+                    <th className="border border-slate-700 px-3 py-2 text-center">
+                      Số câu
+                    </th>
+                    <th className="border border-slate-700 px-3 py-2 text-center">
+                      Số điểm
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {printBlueprint.validation.cells.map((cell, i) => (
+                    <tr key={cell.itemId}>
+                      <td className="border border-slate-700 px-3 py-2 text-center">
+                        {i + 1}
+                      </td>
+                      <td className="border border-slate-700 px-3 py-2">
+                        {getQuestionGroupLabelFromType(cell.questionType)}
+                      </td>
+                      <td className="border border-slate-700 px-3 py-2 text-center font-semibold">
+                        {cell.required}
+                      </td>
+                      <td className="border border-slate-700 px-3 py-2 text-center font-semibold">
+                        {cell.points} điểm
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-slate-50 font-bold">
+                    <td
+                      colSpan={2}
+                      className="border border-slate-700 px-3 py-2 text-right"
+                    >
+                      TỔNG CỘNG
+                    </td>
+                    <td className="border border-slate-700 px-3 py-2 text-center">
+                      {printBlueprint.validation.totalQuestions} câu
+                    </td>
+                    <td className="border border-slate-700 px-3 py-2 text-center">
+                      {printBlueprint.total_points} điểm
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
