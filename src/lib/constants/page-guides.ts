@@ -200,7 +200,7 @@ export const PAGE_GUIDES: Record<
       "Khởi tạo đề thi chính thức (và nhiều mã đề hoán vị độc lập) bằng cách rút ngẫu nhiên câu hỏi từ Đề cương Ôn tập hoặc Bài học của đúng Ngành và Lớp đã chọn.",
     steps: [
       "Bước 1: Nhập Tên đề thi, chọn Ngành → Lớp (hệ thống hiển thị cấp Hiệp Thông của lớp) và chọn Môn học.",
-      "Bước 2: Chọn Rút từ Đề cương Ôn tập của đúng Ngành & Lớp đó (nhập trực tiếp số câu Trắc nghiệm / Tự luận / Câu Kinh cần rút ngẫu nhiên, hoặc chọn nhanh Ma trận của lớp) hoặc Chọn trực tiếp theo Bài học.",
+      "Bước 2: Chọn Rút từ Đề cương Ôn tập của đúng Ngành & Lớp đó rồi chọn Ma trận đề thi của lớp để hệ thống tự động lấy cấu trúc số câu & điểm (hoặc Chọn trực tiếp theo Bài học).",
       "Bước 3: Thiết lập thời gian, tổng điểm, số mã đề (001, 002...) và tùy chọn đảo câu hỏi / đảo đáp án.",
       "Bước 4: Xem trước cấu hình và bấm Tạo Đề thi & Mở Biên tập.",
     ],

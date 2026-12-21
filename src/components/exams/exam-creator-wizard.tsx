@@ -76,9 +76,6 @@ export function ExamCreatorWizard({
   const [sourceMode, setSourceMode] = useState<"OUTLINE" | "LESSONS">("OUTLINE");
   const [outlineId, setOutlineId] = useState("");
   const [selectedLessonIds, setSelectedLessonIds] = useState<string[]>([]);
-  const [mcqCount, setMcqCount] = useState("10");
-  const [essayCount, setEssayCount] = useState("3");
-  const [prayerCount, setPrayerCount] = useState("1");
   const [questionCount, setQuestionCount] = useState("10");
   const [examType, setExamType] = useState<ExamType>("MIDTERM");
   const [examDate, setExamDate] = useState(
@@ -168,27 +165,8 @@ export function ExamCreatorWizard({
           return;
         }
         if (!blueprintId) {
-          const mcq = Number(mcqCount) || 0;
-          const essay = Number(essayCount) || 0;
-          const prayer = Number(prayerCount) || 0;
-          if (mcq + essay + prayer <= 0) {
-            setError("Tổng số câu cần rút ngẫu nhiên từ Đề cương phải lớn hơn 0.");
-            return;
-          }
-          if (selectedOutline) {
-            if (mcq > selectedOutline.mcq_count) {
-              setError(`Đề cương "${selectedOutline.title}" chỉ có ${selectedOutline.mcq_count} câu Trắc nghiệm (bạn đang yêu cầu ${mcq} câu).`);
-              return;
-            }
-            if (essay > selectedOutline.essay_count) {
-              setError(`Đề cương "${selectedOutline.title}" chỉ có ${selectedOutline.essay_count} câu Tự luận (bạn đang yêu cầu ${essay} câu).`);
-              return;
-            }
-            if (prayer > selectedOutline.prayer_count) {
-              setError(`Đề cương "${selectedOutline.title}" chỉ có ${selectedOutline.prayer_count} Câu Kinh (bạn đang yêu cầu ${prayer} câu).`);
-              return;
-            }
-          }
+          setError("Vui lòng chọn một Ma trận đề thi của lớp này để hệ thống lấy cấu trúc rút ngẫu nhiên từ Đề cương.");
+          return;
         }
       } else {
         if (selectedLessonIds.length === 0) {
@@ -224,14 +202,6 @@ export function ExamCreatorWizard({
           class_id: classId,
           subject_id: subjectId,
           outline_id: sourceMode === "OUTLINE" ? outlineId : "",
-          random_counts:
-            sourceMode === "OUTLINE" && !blueprintId
-              ? {
-                  mcq: Number(mcqCount) || 0,
-                  essay: Number(essayCount) || 0,
-                  prayer: Number(prayerCount) || 0,
-                }
-              : undefined,
           selected_lesson_ids: sourceMode === "LESSONS" ? selectedLessonIds : [],
           require_lessons: sourceMode === "LESSONS",
           selected_topic_ids: [],
@@ -533,13 +503,23 @@ export function ExamCreatorWizard({
                         {selectedOutline && (
                           <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/50 p-3.5">
                             <div className="text-xs font-semibold text-blue-900">
-                              Cấu hình rút ngẫu nhiên từ Đề cương &ldquo;{selectedOutline.title}&rdquo;
+                              Chọn Ma trận đề thi để rút ngẫu nhiên từ Đề cương &ldquo;{selectedOutline.title}&rdquo; *
                             </div>
-                            {matchingBlueprints.length > 0 && (
-                              <div>
-                                <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                                  Chọn nhanh theo Ma trận của lớp {selectedClass?.name} (tùy chọn)
-                                </label>
+                            {matchingBlueprints.length === 0 ? (
+                              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                                Lớp <strong>{selectedClass?.name}</strong> - Môn{" "}
+                                <strong>{selectedSubject?.name}</strong> chưa có
+                                Ma trận đề thi nào. Vui lòng vào mục{" "}
+                                <a
+                                  href="/blueprints"
+                                  className="font-semibold underline"
+                                >
+                                  Ma trận đề thi
+                                </a>{" "}
+                                để tạo Ma trận trước.
+                              </div>
+                            ) : (
+                              <>
                                 <select
                                   value={blueprintId}
                                   onChange={(e) => {
@@ -554,58 +534,25 @@ export function ExamCreatorWizard({
                                   }}
                                   className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
                                 >
-                                  <option value="">-- Tự nhập số câu rút ngẫu nhiên bên dưới --</option>
+                                  <option value="">
+                                    -- Chọn Ma trận đề thi của lớp {selectedClass?.name} --
+                                  </option>
                                   {matchingBlueprints.map((bp) => (
                                     <option key={bp.id} value={bp.id}>
                                       {bp.title} - {bp.validation.totalQuestions} câu / {bp.total_points}đ
                                     </option>
                                   ))}
                                 </select>
-                              </div>
-                            )}
-
-                            {!blueprintId && (
-                              <div className="grid gap-3 sm:grid-cols-3">
-                                <div>
-                                  <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                                    Số câu Trắc nghiệm (tối đa {selectedOutline.mcq_count})
-                                  </label>
-                                  <Input
-                                    type="number"
-                                    min={0}
-                                    max={selectedOutline.mcq_count}
-                                    value={mcqCount}
-                                    onChange={(e) => setMcqCount(e.target.value)}
-                                    className="h-9 text-xs"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                                    Số câu Tự luận (tối đa {selectedOutline.essay_count})
-                                  </label>
-                                  <Input
-                                    type="number"
-                                    min={0}
-                                    max={selectedOutline.essay_count}
-                                    value={essayCount}
-                                    onChange={(e) => setEssayCount(e.target.value)}
-                                    className="h-9 text-xs"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                                    Số câu Câu Kinh (tối đa {selectedOutline.prayer_count})
-                                  </label>
-                                  <Input
-                                    type="number"
-                                    min={0}
-                                    max={selectedOutline.prayer_count}
-                                    value={prayerCount}
-                                    onChange={(e) => setPrayerCount(e.target.value)}
-                                    className="h-9 text-xs"
-                                  />
-                                </div>
-                              </div>
+                                {selectedBlueprint && (
+                                  <div className="flex flex-wrap gap-2 text-xs">
+                                    {selectedBlueprint.validation.cells.map((cell) => (
+                                      <Badge key={cell.itemId} variant="navy">
+                                        {cell.topicName}: {cell.required} câu ({cell.points}đ)
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                )}
+                              </>
                             )}
                           </div>
                         )}
@@ -739,11 +686,9 @@ export function ExamCreatorWizard({
                       <span>
                         Hệ thống chỉ lấy câu hỏi đã phê duyệt thuộc đúng{" "}
                         <strong>{selectedClass?.name}</strong>, rút ngẫu nhiên{" "}
-                        {sourceMode === "OUTLINE" && !blueprintId
-                          ? `${mcqCount} Trắc nghiệm, ${essayCount} Tự luận, ${prayerCount} Câu Kinh từ Đề cương "${selectedOutline?.title ?? ""}"`
-                          : blueprintId && selectedBlueprint
-                            ? `theo Ma trận "${selectedBlueprint.title}"`
-                            : `${questionCount} câu từ ${selectedLessonIds.length} bài học`}{" "}
+                        {sourceMode === "OUTLINE" && selectedBlueprint
+                          ? `theo Ma trận "${selectedBlueprint.title}" từ Đề cương "${selectedOutline?.title ?? ""}"`
+                          : `${questionCount} câu từ ${selectedLessonIds.length} bài học`}{" "}
                         và tạo {variantCount} mã đề độc lập với bảng đáp án khớp 100%.
                       </span>
                     </div>
@@ -819,10 +764,10 @@ export function ExamCreatorWizard({
               <div className="flex justify-between gap-2">
                 <span className="text-[var(--color-text-secondary)]">Số câu rút đề:</span>
                 <span className="font-semibold text-right">
-                  {sourceMode === "OUTLINE" && !blueprintId
-                    ? `${mcqCount} TN • ${essayCount} TL • ${prayerCount} Kinh`
-                    : blueprintId && selectedBlueprint
-                      ? `${selectedBlueprint.validation.totalQuestions} câu (Ma trận)`
+                  {sourceMode === "OUTLINE" && selectedBlueprint
+                    ? `${selectedBlueprint.validation.totalQuestions} câu (Ma trận)`
+                    : sourceMode === "OUTLINE"
+                      ? "(Chưa chọn Ma trận)"
                       : `${questionCount} câu`}
                 </span>
               </div>
