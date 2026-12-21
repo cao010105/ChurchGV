@@ -163,48 +163,51 @@ export const PAGE_GUIDES: Record<
   },
 
   outlines: {
-    title: "Hướng dẫn xem Đề cương ôn tập",
+    title: "Hướng dẫn tạo & in Đề cương ôn tập (A4)",
     description:
-      "Tổng hợp hệ thống Bài học, Chủ đề, câu Kinh Thánh và nội dung cần ghi nhớ để giáo lý viên và học viên ôn tập trước kỳ thi.",
+      "Rút ngẫu nhiên bộ câu hỏi ôn tập đã phê duyệt theo các Bài học của từng lớp để in khổ A4 phát cho thiếu nhi học và dùng làm nguồn tạo đề thi.",
     steps: [
-      "Xem danh sách các bài học và chủ đề được tổng hợp từ Chương trình học.",
-      "Đối chiếu phần nội dung trọng tâm, câu Kinh Thánh và mục cần ghi nhớ.",
-      "Nếu cần bổ sung hoặc chỉnh sửa nội dung đề cương, vào mục Chương trình học để cập nhật.",
+      "Nhập Tên Đề cương, chọn Ngành → Lớp (hệ thống tự hiển thị lớp đang học Giáo Lý Hiệp Thông mấy), rồi chọn Môn học.",
+      "Tích chọn các Bài học đưa vào đề cương (ví dụ Bài 1 đến Bài 12).",
+      "Nhập số lượng câu cần rút ngẫu nhiên: Trắc nghiệm (VD: 20), Tự luận (VD: 6) và Câu Kinh (VD: 3).",
+      "Bấm Tạo Đề cương ngẫu nhiên để hệ thống rút câu hỏi đã phê duyệt và lưu vào danh sách.",
+      "Bấm Xem & In A4 để in bản phát cho thiếu nhi ôn tập (hoặc bật Hiện đáp án để in bản cho Giáo lý viên).",
     ],
-    note: "Dữ liệu đề cương được đồng bộ trực tiếp từ mục Chương trình học (Bài học & Chủ đề).",
+    note: "Hệ thống chỉ rút từ các câu hỏi đã được phê duyệt chính thức thuộc đúng các bài học đã chọn.",
     result:
-      "Giúp chuẩn hóa phạm vi ôn tập thống nhất trước khi xây dựng ma trận đề thi.",
+      "Đề cương vừa dùng để in A4 cho thiếu nhi học, vừa dùng làm bộ câu hỏi nguồn khi tạo đề thi theo Ma trận.",
   },
 
   blueprints: {
     title: "Hướng dẫn xây dựng Ma trận đề thi",
     description:
-      "Cấu hình cấu trúc đề thi theo từng Chủ đề × Mức độ nhận thức × Loại câu hỏi × Điểm mỗi câu và tự động kiểm tra số câu đã duyệt trong kho.",
+      "Cấu hình nhanh số lượng câu và số điểm theo từng nhóm Loại câu hỏi (Trắc nghiệm, Tự luận, Câu Kinh) cho kỳ thi.",
     steps: [
-      "Nhập Mã ma trận, Tên ma trận, chọn Môn học, Loại đề và chọn Ngành → Lớp.",
+      "Nhập Mã ma trận, Tên ma trận, chọn Ngành → Lớp → Môn học và Loại đề.",
       "Nhập Tổng điểm mục tiêu và Thời gian làm bài (phút).",
-      "Thêm các dòng phân bổ: chọn Chủ đề của đúng lớp đó, Mức độ, Loại câu, Số câu và Điểm mỗi câu sao cho tổng điểm khớp mục tiêu.",
-      "Bấm Lưu Ma trận Đề thi, sau đó bấm Xác nhận Ma trận để hệ thống kiểm tra kho câu hỏi đã phê duyệt.",
-      "Có thể bấm Sửa hoặc Xóa ma trận nháp ngay trên danh sách bên dưới.",
+      "Cấu hình các dòng Loại câu hỏi (Trắc nghiệm, Tự luận, Câu Kinh), Số câu và Điểm / câu sao cho tổng điểm khớp mục tiêu (VD: 10 Trắc nghiệm, 3 Tự luận, 1 Câu Kinh).",
+      "Bấm Lưu Ma trận Đề thi, sau đó bấm Xác nhận Ma trận để kiểm tra số câu đã duyệt trong kho.",
+      "Có thể bấm Sửa hoặc Xóa ma trận ngay trên danh sách bên dưới.",
     ],
-    note: "Hệ thống chỉ đếm những câu hỏi đã được phê duyệt chính thức. Nếu kho chưa đủ câu đã duyệt cho một ô ma trận, hệ thống sẽ báo rõ còn thiếu bao nhiêu câu.",
+    note: "Ma trận chỉ hiển thị Loại câu, Số câu và Số điểm để gọn nhẹ. Hệ thống chỉ đếm những câu hỏi đã được phê duyệt chính thức.",
     result:
-      "Ma trận đạt trạng thái Đã xác nhận sẽ dùng được ngay ở bước Tạo đề thi.",
+      "Ma trận đạt trạng thái Đã xác nhận sẽ dùng ở Bước 4 của Tạo đề thi để rút câu hỏi từ Đề cương.",
   },
 
   examsCreate: {
-    title: "Hướng dẫn Tạo đề thi mới",
+    title: "Hướng dẫn Tạo đề thi từ Đề cương & Ma trận",
     description:
-      "Khởi tạo đề thi chính thức (và nhiều mã đề hoán vị tương đương) từ Ma trận đã xác nhận hoặc chọn câu hỏi thủ công từ kho đã phê duyệt.",
+      "Khởi tạo đề thi chính thức (và nhiều mã đề hoán vị độc lập) bằng cách rút ngẫu nhiên từ Đề cương Ôn tập xuống đúng số câu của Ma trận.",
     steps: [
-      "Chọn chế độ tạo đề: Theo Ma trận đã xác nhận (khuyên dùng) hoặc Chọn câu hỏi thủ công.",
-      "Chọn Ngành → Lớp, Môn học và điền Mã đề, Tên đề thi, Thời gian làm bài, Số mã đề cần sinh.",
-      "Kiểm tra bản xem trước phân bổ câu hỏi và tổng điểm.",
-      "Bấm Tạo đề thi để hệ thống tạo bản chụp cố định (Snapshot) cho từng mã đề.",
+      "Bước 1: Nhập Tên đề thi, chọn Ngành → Lớp (hệ thống hiển thị cấp Hiệp Thông của lớp) và chọn Môn học.",
+      "Bước 2: Chọn Rút từ Đề cương Ôn tập (khuyên dùng — lấy từ bộ 20 Trắc nghiệm, 6 Tự luận, 3 Câu Kinh đã tạo) hoặc Chọn trực tiếp theo Bài học.",
+      "Bước 3: Thiết lập thời gian, tổng điểm, số mã đề (001, 002...) và tùy chọn đảo câu hỏi / đảo đáp án.",
+      "Bước 4: Chọn Ma trận đề thi (VD: 10 Trắc nghiệm, 3 Tự luận, 1 Câu Kinh) để hệ thống rút ngẫu nhiên từ Đề cương xuống đúng cấu trúc Ma trận.",
+      "Bước 5: Kiểm tra lại thông tin và bấm Tạo Đề thi & Mở Biên tập.",
     ],
     note: "Tuyệt đối chỉ lấy câu hỏi đã được phê duyệt. Sau khi tạo, nội dung câu hỏi trong đề được đóng băng (Snapshot) nên không bị thay đổi nếu ngân hàng câu hỏi cập nhật sau này.",
     result:
-      "Đề thi mới được tạo xong và chuyển thẳng sang trang Biên tập để kiểm tra định dạng A4 và xuất file.",
+      "Đề thi mới được tạo xong và chuyển thẳng sang trang Biên tập để kiểm tra định dạng A4 và in hoặc xuất Word/PDF.",
   },
 
   exams: {
