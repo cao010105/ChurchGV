@@ -22,6 +22,7 @@ import {
 import { DepartmentClassSelector } from "@/components/shared/department-class-selector";
 import { useGlobalNotification } from "@/components/notifications/global-notification-provider";
 import { GuidePanel } from "@/components/shared/guide-panel";
+import { HiepThongPresetPanel } from "@/components/curriculum/hiep-thong-preset-panel";
 import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { formatContentGroupLabel } from "@/lib/ui/labels";
 import { filterLessonsByClass } from "@/lib/curriculum-filters";
@@ -866,6 +867,12 @@ export function CurriculumManager({
 
       {tab === "lessons" && (
         <div className="space-y-6">
+          <HiepThongPresetPanel
+            classes={classes}
+            subjects={subjects}
+            canCreate={canCreate}
+            onSynced={refresh}
+          />
           {(canCreate || (editingLessonId && canEdit)) && (
             <Card>
               <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
@@ -1088,6 +1095,12 @@ export function CurriculumManager({
 
       {tab === "topics" && (
         <div className="space-y-6">
+          <HiepThongPresetPanel
+            classes={classes}
+            subjects={subjects}
+            canCreate={canCreate}
+            onSynced={refresh}
+          />
           {(canCreate || (editingTopicId && canEdit)) && (
             <Card>
               <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">

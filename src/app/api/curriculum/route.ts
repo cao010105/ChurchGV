@@ -12,6 +12,7 @@ import {
   deleteTerm,
   deleteTopic,
   getCurriculumData,
+  syncHiepThongLevelToClass,
   updateLesson,
   updateSchoolYear,
   updateTerm,
@@ -57,6 +58,19 @@ export async function POST(req: Request) {
       case "topic":
         return NextResponse.json(
           { item: await createTopic(actor, body.data) },
+          { status: 201 }
+        );
+      case "sync_hiep_thong":
+        return NextResponse.json(
+          await syncHiepThongLevelToClass(
+            actor,
+            body.data as {
+              department_id?: string;
+              class_id: string;
+              subject_id: string;
+              level: number;
+            }
+          ),
           { status: 201 }
         );
       default:

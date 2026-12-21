@@ -1,10 +1,13 @@
 import { logAudit } from "@/lib/audit/logger";
+import { getHiepThongLevel } from "@/lib/constants/hiep-thong-curriculum";
+import { getTableStore } from "@/lib/db";
 import {
   blueprintsRepo,
   curriculumRepo,
 } from "@/lib/db/curriculum-repositories";
 import { questionsRepo } from "@/lib/db/question-repositories";
 import { assertPermission } from "@/lib/rbac/authorization";
+import { createId, nowIso } from "@/lib/utils";
 import { departmentClassService } from "@/modules/classes/application/department-class-service";
 import {
   createLessonSchema,
@@ -376,5 +379,133 @@ export async function deleteTopic(actor: ActorContext | null, id: string) {
     entityId: id,
   });
   return { deleted: true };
+}
+
+/**
+ * Batch-syncs a fixed Giáo Lý Hiệp Thông level (HT 1..HT 12) into a specific Class & Subject
+ * using insertMany (<= 2 Google Sheets write requests total, zero duplicates).
+ */
+export async function syncHiepThongLevelToClass(
+  actor: ActorContext | null,
+  rawInput: {
+    department_id?: string;
+    class_id: string;
+    subject_id: string;
+    level: number;
+  }
+) {
+  const active = assertPermission(actor, "curriculum", "CREATE");
+  await departmentClassService.assertValidDepartmentClass(active, {
+    departmentId: rawInput.department_id,
+    classId: rawInput.class_id,
+  });
+
+  const levelSpec = getHiepThongLevel(Number(rawInput.level));
+  if (!levelSpec) {
+    throw new Error("Cấp Giáo Lý Hiệp Thông phải từ 1 đến 12.");
+  }
+
+  const subjectId = rawInput.subject_id || "sub_giao_ly";
+  const contentGroup = subjectId === "sub_kinh_thanh" ? "BIBLE" : "DOCTRINE";
+  const store = getTableStore();
+  const [existingLessons, existingTopics] = await Promise.all([
+    curriculumRepo.listLessons(),
+    curriculumRepo.listTopics(),
+  ]);
+
+  const ts = nowIso();
+  const lessonsToInsert: Record<string, string>[] = [];
+  const topicsToInsert: Record<string, string>[] = [];
+
+  for (const spec of levelSpec.lessons) {
+    let lesson = existingLessons.find(
+      (l) =>
+        l.class_id === rawInput.class_id &&
+        l.subject_id === subjectId &&
+        (l.title === spec.title ||
+          (l.chapter_name === levelSpec.name &&
+            l.lesson_number === spec.lessonNumber))
+    );
+
+    const lessonId = lesson?.id ?? createId("lsn");
+    if (!lesson) {
+      lessonsToInsert.push({
+        id: lessonId,
+        subject_id: subjectId,
+        class_id: rawInput.class_id,
+        school_year_id: "",
+        chapter_name: levelSpec.name,
+        lesson_number: String(spec.lessonNumber),
+        title: spec.title,
+        key_points: "",
+        scripture_refs: "",
+        characters: "",
+        events: "",
+        objectives: "",
+        references_json: "[]",
+        status: "ACTIVE",
+        created_at: ts,
+        updated_at: ts,
+        created_by: active.user.id,
+        updated_by: active.user.id,
+      });
+    }
+
+    const topicCode = `${spec.code}_${rawInput.class_id.slice(-4).toUpperCase()}`;
+    const topicExists = existingTopics.some(
+      (t) =>
+        t.lesson_id === lessonId ||
+        (t.subject_id === subjectId &&
+          (t.code.toUpperCase() === topicCode.toUpperCase() ||
+            t.name === spec.title))
+    );
+
+    if (!topicExists) {
+      topicsToInsert.push({
+        id: createId("top"),
+        subject_id: subjectId,
+        lesson_id: lessonId,
+        code: topicCode,
+        name: spec.title,
+        description: `${levelSpec.name} — ${spec.topicName}`,
+        content_group: contentGroup,
+        outline_notes: "",
+        memorize_points: "",
+        status: "ACTIVE",
+        created_at: ts,
+        updated_at: ts,
+        created_by: active.user.id,
+        updated_by: active.user.id,
+      });
+    }
+  }
+
+  if (lessonsToInsert.length > 0) {
+    await store.insertMany("Lessons", lessonsToInsert);
+  }
+  if (topicsToInsert.length > 0) {
+    await store.insertMany("Topics", topicsToInsert);
+  }
+
+  await logAudit({
+    userId: active.user.id,
+    userEmail: active.user.email,
+    action: "CURRICULUM_SYNC_HIEP_THONG",
+    entityType: "Lesson",
+    entityId: rawInput.class_id,
+    changes: {
+      level: levelSpec.level,
+      levelName: levelSpec.name,
+      lessonsCreated: lessonsToInsert.length,
+      topicsCreated: topicsToInsert.length,
+    },
+  });
+
+  return {
+    levelName: levelSpec.name,
+    lessonsCreated: lessonsToInsert.length,
+    topicsCreated: topicsToInsert.length,
+    totalInLevel: levelSpec.lessons.length,
+  };
 }
 
