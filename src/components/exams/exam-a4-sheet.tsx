@@ -22,6 +22,22 @@ function isEssayOrPrayerQuestion(q: PrintableExamQuestion): boolean {
   return q.snapshot.options.length === 0;
 }
 
+function getSectionRank(q: PrintableExamQuestion): number {
+  if (!isEssayOrPrayerQuestion(q)) return 0; // PHẦN TRẮC NGHIỆM
+  if (q.snapshot.question_type === "PASSAGE_SCRIPTURE") return 2; // PHẦN CÂU KINH
+  return 1; // PHẦN TỰ LUẬN
+}
+
+export function sortQuestionsBySection<T extends PrintableExamQuestion>(
+  questions: readonly T[]
+): T[] {
+  return [...questions].sort((a, b) => {
+    const rankDiff = getSectionRank(a) - getSectionRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    return a.order_index - b.order_index;
+  });
+}
+
 function getDottedLineCount(q: PrintableExamQuestion): number {
   const stemLower = (q.snapshot.stem_html ?? "").toLowerCase();
   if (
@@ -357,21 +373,23 @@ export function ExamA4Document({
   variantCount,
   mode,
 }: ExamA4DocumentProps) {
+  const orderedQuestions = sortQuestionsBySection(questions);
+
   const mcqPoints = Number(
-    questions
+    orderedQuestions
       .filter((q) => !isEssayOrPrayerQuestion(q))
       .reduce((s, q) => s + q.points, 0)
       .toFixed(2)
   );
   const essayPoints = Number(
-    questions
+    orderedQuestions
       .filter((q) => isEssayOrPrayerQuestion(q))
       .reduce((s, q) => s + q.points, 0)
       .toFixed(2)
   );
 
   const pages = paginateExamForA4(
-    questions,
+    orderedQuestions,
     Boolean(header.instructions),
     header.stem_font_size ?? 13,
     header.option_font_size ?? 12
@@ -388,7 +406,7 @@ export function ExamA4Document({
         <ExamHeaderBlock header={header} variantCount={variantCount} />
 
         <section className="mt-2">
-          {questions.map((item, idx) => {
+          {orderedQuestions.map((item, idx) => {
             const isEssay = isEssayOrPrayerQuestion(item);
             let showSectionHeader: string | undefined;
             if (lastWasEssay === null || lastWasEssay !== isEssay) {

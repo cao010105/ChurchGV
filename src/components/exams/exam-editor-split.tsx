@@ -6,7 +6,10 @@ import type { ExamDetail } from "@/lib/services/exam-generator-service";
 import type { FrozenQuestionSnapshot } from "@/types/domain";
 import { validateExamVersion } from "@/lib/validators/exam-validator";
 import { resolveExamHeaderConfig } from "@/modules/exams/domain/exam-header";
-import { ExamA4Document } from "@/components/exams/exam-a4-sheet";
+import {
+  ExamA4Document,
+  sortQuestionsBySection,
+} from "@/components/exams/exam-a4-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -56,15 +59,17 @@ export function ExamEditorSplit({
   const [header, setHeader] = useState(() =>
     resolveExamHeaderConfig(exam, activeVersion)
   );
-  const [questions, setQuestions] = useState<EditableQuestion[]>(
-    activeVersion.questions.map((q) => ({
-      source_question_id: q.source_question_id,
-      source_question_version_id: q.source_question_version_id,
-      order_index: q.order_index,
-      section_title: q.section_title,
-      points: q.points,
-      snapshot: q.snapshot,
-    }))
+  const [questions, setQuestions] = useState<EditableQuestion[]>(() =>
+    sortQuestionsBySection(
+      activeVersion.questions.map((q) => ({
+        source_question_id: q.source_question_id,
+        source_question_version_id: q.source_question_version_id,
+        order_index: q.order_index,
+        section_title: q.section_title,
+        points: q.points,
+        snapshot: q.snapshot,
+      }))
+    )
   );
   const [exportType, setExportType] = useState("EXAM_ONLY");
   const [saving, setSaving] = useState(false);
@@ -96,14 +101,16 @@ export function ExamEditorSplit({
     setActiveVersionId(versionId);
     setHeader(resolveExamHeaderConfig(exam, next));
     setQuestions(
-      next.questions.map((q) => ({
-        source_question_id: q.source_question_id,
-        source_question_version_id: q.source_question_version_id,
-        order_index: q.order_index,
-        section_title: q.section_title,
-        points: q.points,
-        snapshot: q.snapshot,
-      }))
+      sortQuestionsBySection(
+        next.questions.map((q) => ({
+          source_question_id: q.source_question_id,
+          source_question_version_id: q.source_question_version_id,
+          order_index: q.order_index,
+          section_title: q.section_title,
+          points: q.points,
+          snapshot: q.snapshot,
+        }))
+      )
     );
   }
 
