@@ -40,27 +40,38 @@ function getDottedLineCount(q: PrintableExamQuestion): number {
  * Estimates height (in mm) of a question block on an A4 page (13pt stem, 12pt options, 2 columns)
  * so the A4 preview splits pages strictly between whole questions (never splitting A,B and C,D).
  */
-function estimateQuestionHeightMm(q: PrintableExamQuestion): number {
+function estimateQuestionHeightMm(
+  q: PrintableExamQuestion,
+  stemSize = 13,
+  optSize = 12
+): number {
+  const stemScale = stemSize / 13;
+  const optScale = optSize / 12;
+  const charsPerStemLine = Math.max(50, Math.round(72 * (13 / stemSize)));
+  const charsPerOptCol = Math.max(24, Math.round(34 * (12 / optSize)));
+
   const stemChars = (q.snapshot.stem_html ?? "").length;
-  const stemLines = Math.max(1, Math.ceil((stemChars + 10) / 72));
-  let mm = stemLines * 6.0 + 3.5;
+  const stemLines = Math.max(1, Math.ceil((stemChars + 10) / charsPerStemLine));
+  let mm = stemLines * (5.6 * stemScale) + (stemSize <= 11 ? 2.2 : 3.2);
 
   if (q.snapshot.passage_text) {
-    const pLines = Math.max(1, Math.ceil(q.snapshot.passage_text.length / 75));
-    mm += pLines * 5.2 + 3;
+    const pLines = Math.max(1, Math.ceil(q.snapshot.passage_text.length / charsPerStemLine));
+    mm += pLines * (4.8 * optScale) + 2.5;
   }
 
   if (isEssayOrPrayerQuestion(q)) {
     const lines = getDottedLineCount(q);
-    mm += lines * 6.8 + 2.5;
+    const lineMm = stemSize <= 11 ? 5.2 : stemSize === 12 ? 5.8 : 6.4;
+    mm += lines * lineMm + 2.0;
   } else {
     const optRows = Math.ceil(q.snapshot.options.length / 2);
     const maxOptLen = Math.max(
       0,
       ...q.snapshot.options.map((o) => (o.content_html ?? "").length)
     );
-    const rowHeight = maxOptLen > 34 ? 10.2 : 5.6;
-    mm += optRows * rowHeight + 2;
+    const rowHeight =
+      maxOptLen > charsPerOptCol ? 9.4 * optScale : 5.2 * optScale;
+    mm += optRows * rowHeight + (optSize <= 11 ? 1.4 : 2.0);
   }
 
   return mm;
@@ -74,17 +85,20 @@ export interface A4PageChunk {
 }
 
 /**
- * Splits questions into clean A4 pages (usable height ~268mm with 11mm top/bottom margins).
- * Guarantees a question block (stem + A/B/C/D or essay lines) NEVER splits across two pages.
+ * Splits questions into clean A4 pages (usable height ~272mm with 11mm top/bottom margins).
+ * Scales dynamically with font sizes so shrinking text pulls questions from Page 2 up to Page 1,
+ * prioritizing fitting into 1 double-sided sheet (2 pages) whenever possible.
  */
 export function paginateExamForA4(
   questions: PrintableExamQuestion[],
-  hasInstructions: boolean
+  hasInstructions: boolean,
+  stemSize = 13,
+  optSize = 12
 ): A4PageChunk[] {
-  const PAGE_USABLE_MM = 268;
-  const HEADER_MM = hasInstructions ? 64 : 58;
-  const FOOTER_MM = 14;
-  const SECTION_HEADER_MM = 9;
+  const PAGE_USABLE_MM = 272;
+  const HEADER_MM = hasInstructions ? 62 : 56;
+  const FOOTER_MM = 12;
+  const SECTION_HEADER_MM = stemSize <= 11 ? 7.5 : 8.5;
 
   const pages: A4PageChunk[] = [];
   let current: A4PageChunk["questions"] = [];
@@ -102,7 +116,8 @@ export function paginateExamForA4(
     lastWasEssay = isEssay;
 
     const blockMm =
-      estimateQuestionHeightMm(item) + (sectionHeader ? SECTION_HEADER_MM : 0);
+      estimateQuestionHeightMm(item, stemSize, optSize) +
+      (sectionHeader ? SECTION_HEADER_MM : 0);
 
     // If adding this whole question exceeds the current A4 page, move the ENTIRE question to the next page!
     if (current.length > 0 && usedMm + blockMm > PAGE_USABLE_MM) {
@@ -204,7 +219,7 @@ function QuestionBlock({
         </div>
       )}
       <div
-        className="exam-question-block mb-2 text-justify"
+        className={`exam-question-block text-justify ${stemSize <= 11 ? "mb-1.5" : "mb-2"}`}
         style={{
           breakInside: "avoid",
           pageBreakInside: "avoid",
@@ -258,11 +273,14 @@ function QuestionBlock({
 
         {/* Essay / Prayer dotted writing lines for children */}
         {isEssay && (
-          <div className="mt-1.5 space-y-2.5 pl-2">
+          <div className={`mt-1 pl-2 ${stemSize <= 11 ? "space-y-1.5" : "space-y-2.5"}`}>
             {Array.from({ length: dottedLines }).map((_, lineIdx) => (
               <div
                 key={lineIdx}
-                className="h-[16px] w-full border-b border-dotted border-slate-700"
+                className="w-full border-b border-dotted border-slate-700"
+                style={{
+                  height: stemSize <= 11 ? "13px" : stemSize === 12 ? "15px" : "16px",
+                }}
               />
             ))}
           </div>
@@ -352,7 +370,12 @@ export function ExamA4Document({
       .toFixed(2)
   );
 
-  const pages = paginateExamForA4(questions, Boolean(header.instructions));
+  const pages = paginateExamForA4(
+    questions,
+    Boolean(header.instructions),
+    header.stem_font_size ?? 13,
+    header.option_font_size ?? 12
+  );
   const totalSheets = Math.ceil(pages.length / 2);
 
   if (mode === "print") {
