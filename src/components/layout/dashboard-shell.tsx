@@ -165,7 +165,7 @@ export function DashboardShell({
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={cn(
-          "hidden shrink-0 flex-col border-r border-[var(--color-border)]/80 bg-[var(--color-surface)]/95 backdrop-blur-sm transition-[width] duration-200 lg:flex",
+          "sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[var(--color-border)]/80 bg-[var(--color-surface)]/95 backdrop-blur-sm transition-[width] duration-200 lg:flex",
           collapsed ? "w-[76px]" : "w-[264px]"
         )}
       >
@@ -210,20 +210,6 @@ export function DashboardShell({
         </div>
 
         {renderNav(collapsed)}
-
-        {collapsed && (
-          <div className="flex justify-center border-t border-[var(--color-border)] p-3">
-            <button
-              type="button"
-              onClick={toggleCollapsed}
-              title="Mở rộng thanh bên"
-              aria-label="Mở rộng thanh bên"
-              className="rounded-lg p-2 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text-primary)] cursor-pointer"
-            >
-              <PanelLeftOpen className="h-4 w-4" />
-            </button>
-          </div>
-        )}
       </aside>
 
       {/* Mobile Drawer */}
@@ -263,6 +249,17 @@ export function DashboardShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--color-border)]/80 bg-[var(--color-surface)]/80 px-4 backdrop-blur-md lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
+            {collapsed && (
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                title="Mở rộng thanh bên"
+                aria-label="Mở rộng thanh bên"
+                className="hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text-primary)] lg:inline-flex cursor-pointer"
+              >
+                <PanelLeftOpen className="h-4 w-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
