@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
 /* =============================================================================
-   CHURCH GV - MODERN DESIGN TOKENS (LIGHT & DARK MODE)
+   CHURCH GV - VIP PRO 3D / 4D DESIGN TOKENS & VISUAL EFFECTS (LIGHT & DARK)
    ============================================================================= */
 
 :root {
   --color-primary: #2d55d6;
-  --color-primary-hover: #2143b5;
+  --color-primary-hover: #1e40af;
   --color-primary-soft: #eef2ff;
   --color-primary-foreground: #ffffff;
 
   --color-secondary: #64748b;
-  --color-background: #f4f6fb;
+  --color-background: #f1f5fd;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f8fafc;
-  --color-border: #e2e8f0;
+  --color-surface-subtle: #f8faff;
+  --color-border: #dce4f2;
 
   --color-text-primary: #0f172a;
   --color-text-secondary: #64748b;
@@ -31,41 +31,53 @@
   --color-info-soft: #eff6ff;
 
   --radius-sm: 8px;
-  --radius-md: 11px;
-  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
 
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
-  --shadow-elevated: 0 12px 32px -4px rgba(15, 23, 42, 0.09), 0 4px 12px -2px rgba(15, 23, 42, 0.04);
+  --shadow-card:
+    0 2px 6px rgba(15, 23, 42, 0.04),
+    0 10px 24px -6px rgba(45, 85, 214, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-elevated:
+    0 20px 40px -12px rgba(30, 64, 175, 0.16),
+    0 8px 18px -6px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .dark {
-  --color-primary: #5b82f6;
+  --color-primary: #6085ff;
   --color-primary-hover: #466ee6;
-  --color-primary-soft: rgba(91, 130, 246, 0.16);
+  --color-primary-soft: rgba(96, 133, 255, 0.18);
   --color-primary-foreground: #ffffff;
 
   --color-secondary: #94a3b8;
-  --color-background: #090e1a;
-  --color-surface: #111827;
-  --color-surface-subtle: #1a2234;
+  --color-background: #060b16;
+  --color-surface: #0f172a;
+  --color-surface-subtle: #18233a;
   --color-border: #1e293b;
 
   --color-text-primary: #f8fafc;
   --color-text-secondary: #94a3b8;
 
   --color-success: #4ade80;
-  --color-success-soft: rgba(34, 197, 94, 0.15);
+  --color-success-soft: rgba(34, 197, 94, 0.16);
   --color-warning: #fbbf24;
-  --color-warning-soft: rgba(245, 158, 11, 0.15);
+  --color-warning-soft: rgba(245, 158, 11, 0.16);
   --color-orange: #fb923c;
-  --color-orange-soft: rgba(249, 115, 22, 0.15);
+  --color-orange-soft: rgba(249, 115, 22, 0.16);
   --color-danger: #f87171;
-  --color-danger-soft: rgba(239, 68, 68, 0.15);
+  --color-danger-soft: rgba(239, 68, 68, 0.16);
   --color-info: #60a5fa;
-  --color-info-soft: rgba(59, 130, 246, 0.15);
+  --color-info-soft: rgba(59, 130, 246, 0.16);
 
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4);
-  --shadow-elevated: 0 16px 36px -6px rgba(0, 0, 0, 0.55);
+  --shadow-card:
+    0 4px 12px rgba(0, 0, 0, 0.4),
+    0 12px 28px -8px rgba(30, 64, 175, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-elevated:
+    0 24px 48px -12px rgba(0, 0, 0, 0.65),
+    0 0 24px -4px rgba(96, 133, 255, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 @theme inline {
@@ -81,8 +93,9 @@ html,
 body {
   background-color: var(--color-background);
   background-image:
-    radial-gradient(at 0% 0%, rgba(45, 85, 214, 0.05) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.04) 0px, transparent 45%);
+    radial-gradient(at 0% 0%, rgba(45, 85, 214, 0.1) 0px, transparent 50%),
+    radial-gradient(at 100% 10%, rgba(99, 102, 241, 0.08) 0px, transparent 45%),
+    radial-gradient(at 50% 100%, rgba(14, 165, 233, 0.06) 0px, transparent 50%);
   background-attachment: fixed;
   color: var(--color-text-primary);
   font-family: var(--font-be-vietnam), var(--font-inter), system-ui, -apple-system, sans-serif;
@@ -92,13 +105,45 @@ body {
 
 .dark body {
   background-image:
-    radial-gradient(at 0% 0%, rgba(91, 130, 246, 0.09) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.06) 0px, transparent 45%);
+    radial-gradient(at 0% 0%, rgba(96, 133, 255, 0.14) 0px, transparent 50%),
+    radial-gradient(at 100% 10%, rgba(129, 140, 248, 0.1) 0px, transparent 45%),
+    radial-gradient(at 50% 100%, rgba(14, 165, 233, 0.08) 0px, transparent 50%);
 }
 
 *:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+/* 3D / 4D Motion & Specular Effects */
+@keyframes auroraShift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes float3d {
+  0%,
+  100% {
+    transform: translateY(0px) rotateX(0deg);
+  }
+  50% {
+    transform: translateY(-4px) rotateX(4deg);
+  }
+}
+
+@keyframes orbDrift {
+  0%,
+  100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate(16px, -12px) scale(1.08);
+  }
 }
 
 @keyframes ntfFadeIn {
@@ -119,6 +164,30 @@ body {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
+}
+
+.aurora-4d {
+  background-size: 220% 220%;
+  animation: auroraShift 10s ease infinite;
+}
+
+.float-3d {
+  animation: float3d 4.5s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+
+.orb-drift {
+  animation: orbDrift 8s ease-in-out infinite;
+}
+
+.card-3d {
+  transform-style: preserve-3d;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+}
+
+.card-3d:hover {
+  transform: perspective(1000px) translateY(-3px) rotateX(1deg);
+  box-shadow: var(--shadow-elevated);
 }
 
 @media (prefers-reduced-motion: reduce) {

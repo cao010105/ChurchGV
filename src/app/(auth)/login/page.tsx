@@ -36,21 +36,22 @@ export default async function LoginPage({
 
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[var(--color-background)] px-4 py-12">
-      {/* Ambient decorative background orbs */}
-      <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-[var(--color-primary)]/12 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -right-24 h-96 w-96 rounded-full bg-indigo-500/12 blur-3xl" />
+      {/* 4D Animated Aurora Orbs */}
+      <div className="orb-drift pointer-events-none absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full bg-[var(--color-primary)]/18 blur-3xl" />
+      <div className="orb-drift pointer-events-none absolute -bottom-24 -right-24 h-[420px] w-[420px] rounded-full bg-indigo-500/18 blur-3xl" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(45,85,214,0.08)_1px,transparent_1px)] [background-size:24px_24px] opacity-50" />
 
-      <div className="relative w-full max-w-md rounded-2xl border border-[var(--color-border)]/90 bg-[var(--color-surface)]/95 p-8 shadow-[var(--shadow-elevated)] backdrop-blur-md">
+      <div className="card-3d relative w-full max-w-md rounded-2xl border border-[var(--color-border)]/80 bg-[var(--color-surface)]/85 p-8 shadow-[var(--shadow-elevated)] backdrop-blur-xl">
         {/* Brand */}
         <div className="flex flex-col items-center text-center">
-          <div className="mb-4 rounded-2xl bg-gradient-to-br from-[var(--color-primary)]/15 to-indigo-500/15 p-1.5 ring-1 ring-[var(--color-primary)]/20">
+          <div className="float-3d mb-4 rounded-2xl bg-gradient-to-br from-[var(--color-primary)]/20 via-indigo-500/20 to-cyan-400/20 p-2 shadow-lg ring-1 ring-[var(--color-primary)]/30">
             <img
               src="/logo.png"
               alt="Logo ChurchGV"
-              className="h-16 w-16 rounded-xl object-cover shadow-xs"
+              className="h-16 w-16 rounded-xl object-cover shadow-sm"
             />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
+          <h1 className="bg-gradient-to-r from-[var(--color-text-primary)] via-[var(--color-primary)] to-indigo-600 bg-clip-text text-2xl font-bold tracking-tight text-transparent">
             {appName}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[var(--color-text-secondary)]">

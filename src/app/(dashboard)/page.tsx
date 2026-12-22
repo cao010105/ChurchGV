@@ -75,13 +75,14 @@ export default async function DashboardOverviewPage() {
 
   return (
     <div className="space-y-6">
-      {/* Modern Hero Banner: Daily Bible Verse */}
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1e3a8a] via-[#2d55d6] to-[#4f46e5] p-6 text-white shadow-[var(--shadow-elevated)] sm:p-7">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-48 w-48 rounded-full bg-indigo-300/15 blur-2xl" />
+      {/* 4D Aurora Hero Banner: Daily Bible Verse */}
+      <section className="aurora-4d relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#172554] via-[#2d55d6] to-[#6366f1] p-6 text-white shadow-[0_20px_50px_-12px_rgba(45,85,214,0.45)] ring-1 ring-white/20 sm:p-7">
+        <div className="orb-drift pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-cyan-300/20 blur-3xl" />
+        <div className="orb-drift pointer-events-none absolute -bottom-16 left-1/4 h-56 w-56 rounded-full bg-indigo-300/20 blur-3xl" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.12)_1px,transparent_1px)] [background-size:20px_20px] opacity-30" />
         <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div className="min-w-0 max-w-3xl space-y-2.5">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-blue-50 backdrop-blur-xs">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-medium text-blue-50 shadow-sm backdrop-blur-md">
               <BookOpen className="h-3.5 w-3.5" />
               <span>
                 Lời Chúa hôm nay ({dailyVerse.reference}) - {todayFormatted}
@@ -183,7 +184,7 @@ export default async function DashboardOverviewPage() {
             {hasPermission(actor, "questions", "VIEW") && (
               <Link
                 href="/questions"
-                className="group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-primary)]/40 hover:shadow-sm"
+                className="card-3d group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 hover:border-[var(--color-primary)]/45"
               >
                 <div className="flex items-center gap-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
@@ -208,7 +209,7 @@ export default async function DashboardOverviewPage() {
             {hasPermission(actor, "approvals", "VIEW") && (
               <Link
                 href="/approvals"
-                className="group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-warning)]/40 hover:shadow-sm"
+                className="card-3d group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 hover:border-[var(--color-warning)]/45"
               >
                 <div className="flex items-center gap-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-warning-soft)] text-[var(--color-warning)]">
@@ -235,7 +236,7 @@ export default async function DashboardOverviewPage() {
             {hasPermission(actor, "exams", "CREATE") && (
               <Link
                 href="/exams/create"
-                className="group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-success)]/40 hover:shadow-sm"
+                className="card-3d group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 hover:border-[var(--color-success)]/45"
               >
                 <div className="flex items-center gap-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-success-soft)] text-[var(--color-success)]">
@@ -260,7 +261,7 @@ export default async function DashboardOverviewPage() {
             {hasPermission(actor, "reports", "VIEW") && (
               <Link
                 href="/reports"
-                className="group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-primary)]/40 hover:shadow-sm"
+                className="card-3d group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 hover:border-[var(--color-primary)]/45"
               >
                 <div className="flex items-center gap-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary-soft)] text-[var(--color-primary)]">

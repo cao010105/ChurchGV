@@ -27,8 +27,9 @@ export function StatCard({
   tone = "primary",
 }: StatCardProps) {
   return (
-    <Card className="group relative overflow-hidden hover:-translate-y-0.5 hover:border-[var(--color-primary)]/40 hover:shadow-[var(--shadow-elevated)]">
-      <CardContent className="flex items-start justify-between gap-3 pt-5">
+    <Card className="card-3d group relative overflow-hidden hover:border-[var(--color-primary)]/45">
+      <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[var(--color-primary)]/5 blur-xl transition-opacity duration-300 group-hover:bg-[var(--color-primary)]/15" />
+      <CardContent className="relative flex items-start justify-between gap-3 pt-5">
         <div className="min-w-0">
           <p className="text-xs font-medium text-[var(--color-text-secondary)]">
             {label}
@@ -44,7 +45,7 @@ export function StatCard({
         </div>
         <div
           className={cn(
-            "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-black/5 transition-transform duration-200 group-hover:scale-105 dark:ring-white/10",
+            "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-xs ring-1 ring-inset ring-black/5 transition-all duration-300 group-hover:scale-110 group-hover:rotate-3 dark:ring-white/10",
             TONE_MAP[tone]
           )}
         >

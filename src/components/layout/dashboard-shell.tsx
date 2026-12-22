@@ -165,7 +165,7 @@ export function DashboardShell({
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={cn(
-          "sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[var(--color-border)]/80 bg-[var(--color-surface)]/95 backdrop-blur-sm transition-[width] duration-200 lg:flex",
+          "sticky top-0 hidden h-screen shrink-0 flex-col border-r border-[var(--color-border)]/80 bg-[var(--color-surface)]/80 backdrop-blur-xl transition-[width] duration-200 lg:flex",
           collapsed ? "w-[76px]" : "w-[264px]"
         )}
       >
@@ -183,7 +183,7 @@ export function DashboardShell({
             <img
               src="/logo.png"
               alt="Logo ChurchGV"
-              className="h-9 w-9 shrink-0 rounded-[var(--radius-md)] object-cover shadow-xs"
+              className="float-3d h-9 w-9 shrink-0 rounded-[var(--radius-md)] object-cover shadow-md ring-2 ring-[var(--color-primary)]/20"
             />
             {!collapsed && (
               <div className="min-w-0">
@@ -247,7 +247,7 @@ export function DashboardShell({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--color-border)]/80 bg-[var(--color-surface)]/80 px-4 backdrop-blur-md lg:px-8">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--color-border)]/70 bg-[var(--color-surface)]/75 px-4 backdrop-blur-xl lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
             {collapsed && (
               <button
