@@ -8,14 +8,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[var(--color-primary)] text-[var(--color-primary-foreground)] hover:bg-[var(--color-primary-hover)] shadow-xs",
+          "bg-gradient-to-b from-[var(--color-primary)] to-[var(--color-primary-hover)] text-[var(--color-primary-foreground)] shadow-sm shadow-[var(--color-primary)]/20 hover:brightness-105 hover:shadow-md hover:shadow-[var(--color-primary)]/25",
         secondary:
           "bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-border)]/70",
         outline:
-          "border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]",
+          "border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] shadow-2xs hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-surface-subtle)]",
         ghost:
           "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text-primary)]",
-        destructive: "bg-[#DC2626] text-white hover:bg-[#B91C1C]",
+        destructive:
+          "bg-gradient-to-b from-[#ef4444] to-[#dc2626] text-white shadow-sm shadow-red-600/20 hover:brightness-105",
       },
       size: {
         default: "h-10 px-4 py-2",

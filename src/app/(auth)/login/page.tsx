@@ -35,16 +35,22 @@ export default async function LoginPage({
     process.env.ENABLE_LOCAL_DEV_LOGIN === "true";
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[var(--color-background)] px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-8 shadow-[var(--shadow-elevated)]">
+    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[var(--color-background)] px-4 py-12">
+      {/* Ambient decorative background orbs */}
+      <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-[var(--color-primary)]/12 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 -right-24 h-96 w-96 rounded-full bg-indigo-500/12 blur-3xl" />
+
+      <div className="relative w-full max-w-md rounded-2xl border border-[var(--color-border)]/90 bg-[var(--color-surface)]/95 p-8 shadow-[var(--shadow-elevated)] backdrop-blur-md">
         {/* Brand */}
         <div className="flex flex-col items-center text-center">
-          <img
-            src="/logo.png"
-            alt="Logo ChurchGV"
-            className="mb-4 h-16 w-16 rounded-2xl object-cover shadow-sm"
-          />
-          <h1 className="text-xl font-bold tracking-tight text-[var(--color-text-primary)]">
+          <div className="mb-4 rounded-2xl bg-gradient-to-br from-[var(--color-primary)]/15 to-indigo-500/15 p-1.5 ring-1 ring-[var(--color-primary)]/20">
+            <img
+              src="/logo.png"
+              alt="Logo ChurchGV"
+              className="h-16 w-16 rounded-xl object-cover shadow-xs"
+            />
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
             {appName}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[var(--color-text-secondary)]">

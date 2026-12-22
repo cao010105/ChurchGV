@@ -27,13 +27,13 @@ export function StatCard({
   tone = "primary",
 }: StatCardProps) {
   return (
-    <Card className="hover:border-[var(--color-primary)]/30">
+    <Card className="group relative overflow-hidden hover:-translate-y-0.5 hover:border-[var(--color-primary)]/40 hover:shadow-[var(--shadow-elevated)]">
       <CardContent className="flex items-start justify-between gap-3 pt-5">
         <div className="min-w-0">
           <p className="text-xs font-medium text-[var(--color-text-secondary)]">
             {label}
           </p>
-          <p className="mt-1.5 text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
+          <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-[var(--color-text-primary)]">
             {value}
           </p>
           {subtext && (
@@ -44,7 +44,7 @@ export function StatCard({
         </div>
         <div
           className={cn(
-            "flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)]",
+            "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-black/5 transition-transform duration-200 group-hover:scale-105 dark:ring-white/10",
             TONE_MAP[tone]
           )}
         >

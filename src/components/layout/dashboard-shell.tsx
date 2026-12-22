@@ -134,14 +134,22 @@ export function DashboardShell({
                     title={isCollapsed ? item.label : undefined}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
-                      "flex items-center rounded-[var(--radius-md)] px-3 py-2 text-sm font-medium transition-colors duration-150",
+                      "group relative flex items-center rounded-[var(--radius-md)] px-3 py-2 text-sm font-medium transition-all duration-150",
                       isCollapsed ? "justify-center px-2" : "gap-2.5",
                       active
-                        ? "bg-[var(--color-primary-soft)] text-[var(--color-primary)] font-semibold"
+                        ? "bg-gradient-to-r from-[var(--color-primary-soft)] to-[var(--color-primary-soft)]/40 text-[var(--color-primary)] font-semibold shadow-2xs ring-1 ring-[var(--color-primary)]/15"
                         : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text-primary)]"
                     )}
                   >
-                    <Icon className="h-[18px] w-[18px] shrink-0" />
+                    {active && !isCollapsed && (
+                      <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-[var(--color-primary)]" />
+                    )}
+                    <Icon
+                      className={cn(
+                        "h-[18px] w-[18px] shrink-0 transition-transform duration-150",
+                        !active && "group-hover:scale-105"
+                      )}
+                    />
                     {!isCollapsed && <span className="truncate">{item.label}</span>}
                   </Link>
                 );
@@ -157,8 +165,8 @@ export function DashboardShell({
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={cn(
-          "hidden shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)] transition-[width] duration-200 lg:flex",
-          collapsed ? "w-[76px]" : "w-[260px]"
+          "hidden shrink-0 flex-col border-r border-[var(--color-border)]/80 bg-[var(--color-surface)]/95 backdrop-blur-sm transition-[width] duration-200 lg:flex",
+          collapsed ? "w-[76px]" : "w-[264px]"
         )}
       >
         <div
@@ -253,7 +261,7 @@ export function DashboardShell({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)]/95 px-4 backdrop-blur-xs lg:px-8">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--color-border)]/80 bg-[var(--color-surface)]/80 px-4 backdrop-blur-md lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -297,7 +305,7 @@ export function DashboardShell({
             <ThemeToggle />
 
             <div className="hidden items-center gap-2.5 border-l border-[var(--color-border)] pl-3 sm:flex">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-xs font-bold text-[var(--color-primary)]">
+              <div className="flex h-8.5 w-8.5 items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-indigo-600 text-xs font-bold text-white shadow-xs">
                 {initials || "U"}
               </div>
               <div className="text-left leading-tight">

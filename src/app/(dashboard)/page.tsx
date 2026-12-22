@@ -24,7 +24,6 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page-header";
 import { GuidePanel } from "@/components/shared/guide-panel";
 import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { StatCard } from "@/components/ui/stat-card";
@@ -39,6 +38,8 @@ import {
   CheckSquare,
   FilePlus2,
   BarChart3,
+  BookOpen,
+  ArrowUpRight,
 } from "lucide-react";
 
 export default async function DashboardOverviewPage() {
@@ -74,14 +75,32 @@ export default async function DashboardOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={`“${dailyVerse.text}”`}
-        description={`Lời Chúa hôm nay (${dailyVerse.reference}) • ${todayFormatted} • ${actor.user.full_name} (${actor.roles.map(formatRoleLabel).join(", ")})`}
-        actions={
-          <>
+      {/* Modern Hero Banner: Daily Bible Verse */}
+      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1e3a8a] via-[#2d55d6] to-[#4f46e5] p-6 text-white shadow-[var(--shadow-elevated)] sm:p-7">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-48 w-48 rounded-full bg-indigo-300/15 blur-2xl" />
+        <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+          <div className="min-w-0 max-w-3xl space-y-2.5">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-blue-50 backdrop-blur-xs">
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>
+                Lời Chúa hôm nay ({dailyVerse.reference}) - {todayFormatted}
+              </span>
+            </div>
+            <h1 className="text-xl font-bold leading-snug tracking-tight sm:text-2xl">
+              &ldquo;{dailyVerse.text}&rdquo;
+            </h1>
+            <p className="text-xs text-blue-100/90 sm:text-sm">
+              Xin chào <strong className="text-white">{actor.user.full_name}</strong> ({actor.roles.map(formatRoleLabel).join(", ")})
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
             {hasPermission(actor, "questions", "CREATE") && (
               <Link href="/questions">
-                <Button size="sm">
+                <Button
+                  size="sm"
+                  className="bg-white text-[#1e3a8a] shadow-sm hover:bg-blue-50"
+                >
                   <Plus className="h-4 w-4" />
                   Tạo câu hỏi
                 </Button>
@@ -89,15 +108,19 @@ export default async function DashboardOverviewPage() {
             )}
             {hasPermission(actor, "exams", "CREATE") && (
               <Link href="/exams/create">
-                <Button size="sm" variant="outline">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-white/30 bg-white/10 text-white backdrop-blur-xs hover:bg-white/20"
+                >
                   <FilePlus2 className="h-4 w-4" />
                   Tạo đề thi
                 </Button>
               </Link>
             )}
-          </>
-        }
-      />
+          </div>
+        </div>
+      </section>
 
       <GuidePanel {...PAGE_GUIDES.dashboard} />
 
@@ -156,16 +179,18 @@ export default async function DashboardOverviewPage() {
               Luồng chuẩn: Ngân hàng câu hỏi → Phê duyệt → Ma trận → Tạo &amp; Xuất đề thi.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-2.5 text-sm">
+          <CardContent className="grid gap-3 pt-5 text-sm">
             {hasPermission(actor, "questions", "VIEW") && (
               <Link
                 href="/questions"
-                className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] p-3.5 transition-colors hover:bg-[var(--color-surface-subtle)]"
+                className="group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-primary)]/40 hover:shadow-sm"
               >
                 <div className="flex items-center gap-3">
-                  <Database className="h-4 w-4 text-[var(--color-primary)]" />
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
+                    <Database className="h-4 w-4" />
+                  </div>
                   <div>
-                    <div className="font-medium text-[var(--color-text-primary)]">
+                    <div className="font-semibold text-[var(--color-text-primary)]">
                       Ngân hàng Câu hỏi &amp; Import Excel
                     </div>
                     <div className="text-xs text-[var(--color-text-secondary)]">
@@ -173,19 +198,24 @@ export default async function DashboardOverviewPage() {
                     </div>
                   </div>
                 </div>
-                <Badge variant="navy">{bank.questions.length}</Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant="navy">{bank.questions.length}</Badge>
+                  <ArrowUpRight className="h-4 w-4 text-[var(--color-text-secondary)] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--color-primary)]" />
+                </div>
               </Link>
             )}
 
             {hasPermission(actor, "approvals", "VIEW") && (
               <Link
                 href="/approvals"
-                className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] p-3.5 transition-colors hover:bg-[var(--color-surface-subtle)]"
+                className="group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-warning)]/40 hover:shadow-sm"
               >
                 <div className="flex items-center gap-3">
-                  <CheckSquare className="h-4 w-4 text-[var(--color-warning)]" />
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-warning-soft)] text-[var(--color-warning)]">
+                    <CheckSquare className="h-4 w-4" />
+                  </div>
                   <div>
-                    <div className="font-medium text-[var(--color-text-primary)]">
+                    <div className="font-semibold text-[var(--color-text-primary)]">
                       Trung tâm Phê duyệt
                     </div>
                     <div className="text-xs text-[var(--color-text-secondary)]">
@@ -193,41 +223,51 @@ export default async function DashboardOverviewPage() {
                     </div>
                   </div>
                 </div>
-                <Badge variant={pendingCount > 0 ? "warning" : "success"}>
-                  {pendingCount} chờ
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant={pendingCount > 0 ? "warning" : "success"}>
+                    {pendingCount} chờ
+                  </Badge>
+                  <ArrowUpRight className="h-4 w-4 text-[var(--color-text-secondary)] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--color-warning)]" />
+                </div>
               </Link>
             )}
 
             {hasPermission(actor, "exams", "CREATE") && (
               <Link
                 href="/exams/create"
-                className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] p-3.5 transition-colors hover:bg-[var(--color-surface-subtle)]"
+                className="group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-success)]/40 hover:shadow-sm"
               >
                 <div className="flex items-center gap-3">
-                  <FilePlus2 className="h-4 w-4 text-[var(--color-success)]" />
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-success-soft)] text-[var(--color-success)]">
+                    <FilePlus2 className="h-4 w-4" />
+                  </div>
                   <div>
-                    <div className="font-medium text-[var(--color-text-primary)]">
+                    <div className="font-semibold text-[var(--color-text-primary)]">
                       Tạo Đề thi &amp; Xuất DOCX / PDF
                     </div>
                     <div className="text-xs text-[var(--color-text-secondary)]">
-                      Tự động / Thủ công / Kết hợp • Nhiều mã đề 001–003
+                      Tự động / Thủ công / Kết hợp - Nhiều mã đề 001-003
                     </div>
                   </div>
                 </div>
-                <Badge variant="success">{exams.length} đề</Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant="success">{exams.length} đề</Badge>
+                  <ArrowUpRight className="h-4 w-4 text-[var(--color-text-secondary)] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--color-success)]" />
+                </div>
               </Link>
             )}
 
             {hasPermission(actor, "reports", "VIEW") && (
               <Link
                 href="/reports"
-                className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] p-3.5 transition-colors hover:bg-[var(--color-surface-subtle)]"
+                className="group flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--color-primary)]/40 hover:shadow-sm"
               >
                 <div className="flex items-center gap-3">
-                  <BarChart3 className="h-4 w-4 text-[var(--color-primary)]" />
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
+                    <BarChart3 className="h-4 w-4" />
+                  </div>
                   <div>
-                    <div className="font-medium text-[var(--color-text-primary)]">
+                    <div className="font-semibold text-[var(--color-text-primary)]">
                       Báo cáo chuyên sâu &amp; Trợ lý AI
                     </div>
                     <div className="text-xs text-[var(--color-text-secondary)]">
@@ -235,7 +275,10 @@ export default async function DashboardOverviewPage() {
                     </div>
                   </div>
                 </div>
-                <Badge variant="muted">Excel</Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant="muted">Excel</Badge>
+                  <ArrowUpRight className="h-4 w-4 text-[var(--color-text-secondary)] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[var(--color-primary)]" />
+                </div>
               </Link>
             )}
           </CardContent>
