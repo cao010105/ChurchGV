@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { GuidePanel } from "@/components/shared/guide-panel";
 import { PAGE_GUIDES } from "@/lib/constants/page-guides";
 import { StatCard } from "@/components/ui/stat-card";
+import { MagneticButton } from "@/components/ui/motion-primitives";
 import {
   Database,
   CheckCircle2,
@@ -40,6 +41,7 @@ import {
   BarChart3,
   BookOpen,
   ArrowUpRight,
+  XCircle,
 } from "lucide-react";
 
 export default async function DashboardOverviewPage() {
@@ -60,6 +62,7 @@ export default async function DashboardOverviewPage() {
 
   const approvedCount = bank.questions.filter((q) => q.status === "APPROVED").length;
   const pendingCount = bank.submissions.filter((s) => s.status === "PENDING").length;
+  const rejectedCount = bank.questions.filter((q) => q.status === "REJECTED").length;
   const sectorsCount = classes.filter((c) => c.node_type === "SECTOR").length;
   const actualClassesCount = classes.filter((c) => c.node_type === "CLASS").length;
 
@@ -97,27 +100,31 @@ export default async function DashboardOverviewPage() {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
             {hasPermission(actor, "questions", "CREATE") && (
-              <Link href="/questions">
-                <Button
-                  size="sm"
-                  className="bg-white text-[#1e3a8a] shadow-sm hover:bg-blue-50"
-                >
-                  <Plus className="h-4 w-4" />
-                  Tạo câu hỏi
-                </Button>
-              </Link>
+              <MagneticButton>
+                <Link href="/questions">
+                  <Button
+                    size="sm"
+                    className="bg-white text-[#1e3a8a] shadow-sm hover:bg-blue-50"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Tạo câu hỏi
+                  </Button>
+                </Link>
+              </MagneticButton>
             )}
             {hasPermission(actor, "exams", "CREATE") && (
-              <Link href="/exams/create">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-white/30 bg-white/10 text-white backdrop-blur-xs hover:bg-white/20"
-                >
-                  <FilePlus2 className="h-4 w-4" />
-                  Tạo đề thi
-                </Button>
-              </Link>
+              <MagneticButton>
+                <Link href="/exams/create">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-white/30 bg-white/10 text-white backdrop-blur-xs hover:bg-white/20"
+                  >
+                    <FilePlus2 className="h-4 w-4" />
+                    Tạo đề thi
+                  </Button>
+                </Link>
+              </MagneticButton>
             )}
           </div>
         </div>
@@ -125,8 +132,8 @@ export default async function DashboardOverviewPage() {
 
       <GuidePanel {...PAGE_GUIDES.dashboard} />
 
-      {/* 6 Real KPI StatCards (clickable + 3D tilt + animated counter) */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* 7 Real KPI StatCards (clickable + 3D tilt + animated counter) */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <StatCard
           label="Tổng câu hỏi"
           value={bank.questions.length}
@@ -150,6 +157,14 @@ export default async function DashboardOverviewPage() {
           icon={<Clock className="h-5 w-5" />}
           tone="warning"
           href={hasPermission(actor, "approvals", "VIEW") ? "/approvals" : undefined}
+        />
+        <StatCard
+          label="Bị từ chối"
+          value={rejectedCount}
+          subtext="Cần rà soát lại"
+          icon={<XCircle className="h-5 w-5" />}
+          tone="danger"
+          href={hasPermission(actor, "questions", "VIEW") ? "/questions" : undefined}
         />
         <StatCard
           label="Tổng đề thi"

@@ -218,3 +218,106 @@ export function StaggerReveal({
   );
 }
 
+/**
+ * Magnetic hover wrapper for high-priority CTA buttons (desktop pointer only).
+ */
+export function MagneticButton({
+  children,
+  strength = 6,
+  className,
+}: {
+  children: React.ReactNode;
+  strength?: number;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const { reducedMotion } = useMotionPreference();
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+
+  function onMouseMove(e: React.MouseEvent<HTMLDivElement>) {
+    if (reducedMotion || !ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    const dx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const dy = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    setOffset({ x: dx * strength, y: dy * strength });
+  }
+
+  function onMouseLeave() {
+    setOffset({ x: 0, y: 0 });
+  }
+
+  return (
+    <div
+      ref={ref}
+      onMouseMove={onMouseMove}
+      onMouseLeave={onMouseLeave}
+      className={cn("inline-block transition-transform duration-150 ease-out", className)}
+      style={
+        reducedMotion
+          ? undefined
+          : { transform: `translate3d(${offset.x.toFixed(1)}px, ${offset.y.toFixed(1)}px, 0)` }
+      }
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Interactive 3D Flip Card (Front / Back faces with smooth CSS 3D preserve-3d).
+ */
+export function Flip3DCard({
+  front,
+  back,
+  className,
+}: {
+  front: React.ReactNode;
+  back: React.ReactNode;
+  className?: string;
+}) {
+  const [flipped, setFlipped] = useState(false);
+  const { reducedMotion } = useMotionPreference();
+
+  return (
+    <div
+      onClick={() => setFlipped((prev) => !prev)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setFlipped((prev) => !prev);
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      aria-pressed={flipped}
+      className={cn("group relative cursor-pointer select-none", className)}
+      style={{ perspective: "1200px" }}
+    >
+      <div
+        className="relative h-full w-full transition-transform duration-500"
+        style={{
+          transformStyle: "preserve-3d",
+          transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
+          transitionDuration: reducedMotion ? "0ms" : "500ms",
+        }}
+      >
+        <div
+          className="h-full w-full"
+          style={{ backfaceVisibility: "hidden" }}
+        >
+          {front}
+        </div>
+        <div
+          className="absolute inset-0 h-full w-full"
+          style={{
+            backfaceVisibility: "hidden",
+            transform: "rotateY(180deg)",
+          }}
+        >
+          {back}
+        </div>
+      </div>
+    </div>
+  );
+}
+

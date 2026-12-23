@@ -241,8 +241,15 @@ export function ExamCreatorWizard({
 
       <GuidePanel {...PAGE_GUIDES.examsCreate} />
 
-      {/* Step Indicator */}
-      <ol className="grid gap-2 sm:grid-cols-4">
+      {/* Animated Progress Bar + Step Indicator */}
+      <div className="space-y-2.5">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)] ring-1 ring-[var(--color-border)]/70">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[var(--color-primary)] to-indigo-500 transition-all duration-300 ease-out"
+            style={{ width: `${(step / WIZARD_STEPS.length) * 100}%` }}
+          />
+        </div>
+        <ol className="grid gap-2 sm:grid-cols-4">
         {WIZARD_STEPS.map((s) => {
           const done = step > s.id;
           const active = step === s.id;
@@ -273,7 +280,8 @@ export function ExamCreatorWizard({
             </li>
           );
         })}
-      </ol>
+        </ol>
+      </div>
 
       {error && (
         <div
