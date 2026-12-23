@@ -11,6 +11,11 @@ import {
 } from "@/modules/ai-core/domain/types";
 import type { AiUsageSummary } from "@/modules/ai-core/application/cost-manager";
 import type {
+  AgentHealthResult,
+  AgentHealthStatus,
+  SystemHealthReport,
+} from "@/modules/ai-core/application/health-service";
+import type {
   ClassRecord,
   LessonRecord,
   SubjectRecord,
@@ -182,8 +187,85 @@ export function AiCenterShell({
   const [activateImmediately, setActivateImmediately] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [testingAll, setTestingAll] = useState(false);
+  const [testingAgent, setTestingAgent] = useState<AiAgentCode | null>(null);
+  const [agentHealthMap, setAgentHealthMap] = useState<
+    Partial<Record<AiAgentCode, AgentHealthResult>>
+  >({});
+  const [systemReport, setSystemReport] = useState<SystemHealthReport | null>(
+    null
+  );
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  async function handleCheckAllSystem() {
+    setError(null);
+    setSuccess(null);
+    setTestingAll(true);
+    try {
+      const res = await fetch("/api/ai/health-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Không thể kiểm tra toàn bộ hệ thống AI.");
+        return;
+      }
+      const report: SystemHealthReport = data.report;
+      setSystemReport(report);
+      const nextMap: Partial<Record<AiAgentCode, AgentHealthResult>> = {};
+      for (const a of report.agents) {
+        nextMap[a.agentCode] = a;
+      }
+      setAgentHealthMap(nextMap);
+      if (report.overallStatus === "READY") {
+        setSuccess(
+          `Kiểm tra toàn bộ thành công: ${report.readyCount}/${report.totalAgents} Trợ lý AI sẵn sàng (${report.model}, ${report.latencyMs}ms).`
+        );
+      } else {
+        setError(
+          `Trạng thái hệ thống AI: ${report.overallStatus} (${report.readyCount}/${report.totalAgents} Trợ lý sẵn sàng).`
+        );
+      }
+    } finally {
+      setTestingAll(false);
+    }
+  }
+
+  async function handleCheckSingleAgent(agentCode: AiAgentCode) {
+    setError(null);
+    setTestingAgent(agentCode);
+    try {
+      const res = await fetch("/api/ai/health-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agentCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? `Kiểm tra ${AI_AGENT_LABELS[agentCode]} thất bại.`);
+        return;
+      }
+      const result: AgentHealthResult = data.result;
+      setAgentHealthMap((prev) => ({ ...prev, [agentCode]: result }));
+    } finally {
+      setTestingAgent(null);
+    }
+  }
+
+  function resolveAgentDisplayStatus(
+    agentCode: AiAgentCode,
+    enabled: boolean
+  ): AgentHealthStatus | "TESTING" {
+    if (testingAll || testingAgent === agentCode) return "TESTING";
+    const tested = agentHealthMap[agentCode];
+    if (tested) return tested.status;
+    if (!enabled) return "DISABLED";
+    if (!dashboard.providerConfigured) return "NOT_CONFIGURED";
+    return "ACTIVE";
+  }
 
   const pagedAudits = paginateItems(
     dashboard.recentAudits,
@@ -429,7 +511,11 @@ export function AiCenterShell({
             <StatCard
               label="Tổng tác vụ AI"
               value={dashboard.stats.totalJobs}
-              subtext={`${dashboard.stats.completedJobs} thành công • ${dashboard.stats.failedJobs} lỗi`}
+              subtext={
+                dashboard.stats.totalJobs > 0
+                  ? `${dashboard.stats.completedJobs} thành công (${Math.round((dashboard.stats.completedJobs / dashboard.stats.totalJobs) * 100)}%) - ${dashboard.stats.failedJobs} lỗi`
+                  : "Chưa có tác vụ AI nào"
+              }
               icon={<Activity className="h-5 w-5" />}
               tone="primary"
             />
@@ -443,57 +529,122 @@ export function AiCenterShell({
             <StatCard
               label="Tổng Token xử lý"
               value={dashboard.stats.totalTokens.toLocaleString("vi-VN")}
-              subtext={`Mô hình: ${dashboard.settings.model}`}
+              subtext={`Vào: ${dashboard.usage.totalInputTokens.toLocaleString("vi-VN")} - Ra: ${dashboard.usage.totalOutputTokens.toLocaleString("vi-VN")} (${dashboard.settings.model})`}
               icon={<Cpu className="h-5 w-5" />}
               tone="neutral"
             />
             <StatCard
-              label="Chi phí tháng này"
+              label="Chi phí ước tính tháng này"
               value={`$${dashboard.stats.monthCostUsd.toFixed(4)}`}
-              subtext={`Hạn mức: $${dashboard.settings.monthlyCostLimitUsd}/tháng`}
+              subtext={
+                dashboard.settings.monthlyCostLimitUsd > 0
+                  ? `Hạn mức: $${dashboard.settings.monthlyCostLimitUsd}/tháng`
+                  : "Chưa cấu hình hạn mức"
+              }
               icon={<DollarSign className="h-5 w-5" />}
               tone="warning"
             />
           </div>
 
           <Card>
-            <CardHeader>
-              <CardTitle>Hệ sinh thái 8 Trợ lý AI Chuyên biệt</CardTitle>
-              <CardDescription>
-                Lõi điều phối, phân quyền, kiểm soát chi phí và nhật ký AI đã sẵn
-                sàng ở Giai đoạn 1. Các Trợ lý sẽ được kích hoạt tuần tự theo từng
-                giai đoạn nghiệm thu.
-              </CardDescription>
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+              <div>
+                <CardTitle>Hệ sinh thái 8 Trợ lý AI Chuyên biệt</CardTitle>
+                <CardDescription>
+                  Trạng thái READY chỉ hiển thị khi kiểm tra kết nối và phản hồi mô hình thành công thực tế.
+                  {systemReport && (
+                    <span className="ml-2 font-medium text-[var(--color-primary)]">
+                      Lần kiểm tra gần nhất: {systemReport.readyCount}/{systemReport.totalAgents} sẵn sàng ({systemReport.model})
+                    </span>
+                  )}
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={testingAll}
+                onClick={handleCheckAllSystem}
+              >
+                <Activity className="h-4 w-4" />
+                {testingAll
+                  ? "Đang kiểm tra toàn bộ..."
+                  : "KIỂM TRA TOÀN BỘ HỆ THỐNG AI"}
+              </Button>
             </CardHeader>
             <CardContent>
               <div className="grid gap-4 md:grid-cols-2">
-                {dashboard.agents.map((agent, idx) => (
-                  <div
-                    key={agent.code}
-                    className="flex flex-col justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] p-4"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-[var(--color-text-primary)]">
-                          {idx + 1}. {agent.name}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <Badge variant={agent.enabled ? "success" : "muted"}>
-                            {agent.enabled ? "Đang bật" : "Đang tắt"}
-                          </Badge>
-                          <Badge variant={agent.ready ? "navy" : "warning"}>
-                            {agent.ready
-                              ? "Sẵn sàng sử dụng"
-                              : `Triển khai Giai đoạn ${agent.phase}`}
-                          </Badge>
+                {dashboard.agents.map((agent, idx) => {
+                  const status = resolveAgentDisplayStatus(agent.code, agent.enabled);
+                  const tested = agentHealthMap[agent.code];
+                  const badgeVariant =
+                    status === "READY"
+                      ? "success"
+                      : status === "ACTIVE"
+                        ? "navy"
+                        : status === "DEGRADED" || status === "NOT_CONFIGURED" || status === "TESTING"
+                          ? "warning"
+                          : status === "ERROR"
+                            ? "danger"
+                            : "muted";
+                  const statusLabel =
+                    status === "READY"
+                      ? "READY - Sẵn sàng"
+                      : status === "ACTIVE"
+                        ? "ACTIVE - Chưa kiểm tra"
+                        : status === "DEGRADED"
+                          ? "DEGRADED - Chập chờn"
+                          : status === "ERROR"
+                            ? "ERROR - Lỗi"
+                            : status === "NOT_CONFIGURED"
+                              ? "NOT_CONFIGURED - Thiếu API Key"
+                              : status === "TESTING"
+                                ? "TESTING - Đang kiểm tra..."
+                                : "DISABLED - Đã tắt";
+
+                  return (
+                    <div
+                      key={agent.code}
+                      className="flex flex-col justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                            {idx + 1}. {agent.name}
+                          </span>
+                          <Badge variant={badgeVariant}>{statusLabel}</Badge>
                         </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                          {agent.description}
+                        </p>
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                        {agent.description}
-                      </p>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)]/70 pt-2.5 text-[11px]">
+                        <div className="text-[var(--color-text-secondary)]">
+                          {tested ? (
+                            <span className={tested.ok ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}>
+                              {tested.ok
+                                ? `${tested.model} - ${tested.latencyMs}ms - ${tested.inputTokens + tested.outputTokens} tokens`
+                                : `${tested.errorCode ?? "ERROR"}: ${tested.message}`}
+                            </span>
+                          ) : (
+                            <span>Chưa chạy kiểm tra thực tế</span>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={testingAll || testingAgent === agent.code}
+                          onClick={() => handleCheckSingleAgent(agent.code)}
+                        >
+                          {testingAgent === agent.code
+                            ? "Đang thử..."
+                            : "Kiểm tra hoạt động"}
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </CardContent>
           </Card>
@@ -574,17 +725,17 @@ export function AiCenterShell({
                     onChange={(e) => setModel(e.target.value)}
                     className="h-10 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm"
                   >
-                    <option value="gemini-4-hydrogen">
-                      Gemini 4 Hydrogen (Khuyên dùng - Nhanh &amp; Hiệu quả)
-                    </option>
-                    <option value="gemini-4-neon">
-                      Gemini 4 Neon (Cân bằng, suy luận nâng cao)
-                    </option>
-                    <option value="gemini-4-carbon">
-                      Gemini 4 Carbon (Mạnh nhất, phân tích chuyên sâu)
-                    </option>
                     <option value="gemini-2.5-flash">
-                      Gemini 2.5 Flash (Dự phòng ổn định)
+                      Gemini 2.5 Flash (Khuyên dùng - Nhanh &amp; Chuẩn xác)
+                    </option>
+                    <option value="gemini-2.5-flash-lite">
+                      Gemini 2.5 Flash Lite (Tiết kiệm chi phí, tốc độ cao)
+                    </option>
+                    <option value="gemini-2.5-pro">
+                      Gemini 2.5 Pro (Suy luận &amp; phân tích chuyên sâu)
+                    </option>
+                    <option value="gemini-2.0-flash">
+                      Gemini 2.0 Flash (Dự phòng ổn định)
                     </option>
                   </select>
                 </div>

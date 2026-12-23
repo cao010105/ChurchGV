@@ -3,18 +3,31 @@ import type {
   LlmGenerateRequest,
   LlmGenerateResponse,
 } from "../domain/types";
+import { AiServiceError } from "../domain/errors";
 
 function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
+/**
+ * Legacy / internal model aliases mapped to real public Gemini API model IDs
+ * so existing Google Sheets AI_Configs rows never waste 404 round-trips.
+ */
+const LEGACY_MODEL_ALIASES: Record<string, string> = {
+  "gemini-4-hydrogen": "gemini-2.5-flash",
+  "gemini-4-neon": "gemini-2.5-flash",
+  "gemini-4-carbon": "gemini-2.5-pro",
+  "gemini-3.8-flash": "gemini-2.5-flash",
+};
+
+export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+
 const GEMINI_FALLBACK_MODELS = [
-  "gemini-4-hydrogen",
-  "gemini-4-neon",
-  "gemini-3.8-flash",
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
-  "gemini-flash-latest",
+  "gemini-2.0-flash",
+  "gemini-2.0-flash-lite",
+  "gemini-2.5-pro",
 ];
 
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
@@ -24,22 +37,26 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function normalizeGeminiModelId(model?: string): string {
+  const clean = (model ?? "").trim();
+  if (!clean) return DEFAULT_GEMINI_MODEL;
+  return LEGACY_MODEL_ALIASES[clean] ?? clean;
+}
+
 /**
  * Provider-independent Gemini REST Adapter (server-side ONLY).
  * Reads GOOGLE_GENERATIVE_AI_API_KEY exclusively from process.env.
- * Automatically retries on transient 503/429 errors and falls back to other
- * active Gemini models if a model returns 404 or remains overloaded.
  */
 export class GeminiCoreProvider implements ILlmProvider {
   readonly name = "GEMINI";
 
   constructor(
     private readonly apiKey: string,
-    private readonly defaultModel = "gemini-4-hydrogen"
+    private readonly defaultModel = DEFAULT_GEMINI_MODEL
   ) {}
 
   async generate(req: LlmGenerateRequest): Promise<LlmGenerateResponse> {
-    const preferred = req.model || this.defaultModel;
+    const preferred = normalizeGeminiModelId(req.model || this.defaultModel);
     const candidates = Array.from(
       new Set([preferred, ...GEMINI_FALLBACK_MODELS])
     );
@@ -87,7 +104,7 @@ export class GeminiCoreProvider implements ILlmProvider {
         } catch {
           lastStatus = 504;
           if (attempt + 1 < maxAttempts) {
-            await sleep(700);
+            await sleep(600);
             continue;
           }
           break;
@@ -106,7 +123,11 @@ export class GeminiCoreProvider implements ILlmProvider {
 
           const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
           if (!text) {
-            throw new Error("Gemini API không trả về nội dung.");
+            throw new AiServiceError(
+              "INVALID_RESPONSE",
+              "Gemini API không trả về nội dung.",
+              { model, retryable: true, httpStatus: 502 }
+            );
           }
 
           return {
@@ -124,32 +145,64 @@ export class GeminiCoreProvider implements ILlmProvider {
 
         lastStatus = res.status;
 
+        if (res.status === 401 || res.status === 403) {
+          throw new AiServiceError(
+            "INVALID_API_KEY",
+            `Khóa Gemini API bị từ chối (${res.status}).`,
+            {
+              model,
+              retryable: false,
+              httpStatus: 502,
+              guidance:
+                "Kiểm tra lại biến môi trường GOOGLE_GENERATIVE_AI_API_KEY trên máy chủ.",
+            }
+          );
+        }
+
+        if (res.status === 400) {
+          throw new AiServiceError(
+            "INVALID_REQUEST",
+            "Yêu cầu gửi tới Gemini API không hợp lệ (400).",
+            { model, retryable: false, httpStatus: 400 }
+          );
+        }
+
         if (RETRYABLE_STATUSES.has(res.status) && attempt + 1 < maxAttempts) {
-          await sleep(800);
+          await sleep(700);
           continue;
         }
 
         if (FALLBACK_STATUSES.has(res.status)) {
-          break; // try next fallback model
+          break;
         }
 
-        throw new Error(`Gemini API trả về mã lỗi ${res.status}.`);
+        throw new AiServiceError(
+          "PROVIDER_ERROR",
+          `Gemini API trả về mã lỗi ${res.status}.`,
+          { model, retryable: false, httpStatus: 502 }
+        );
       }
     }
 
     if (lastStatus === 503 || lastStatus === 504) {
-      throw new Error(
-        "Máy chủ Gemini AI đang quá tải tạm thời (503). Hệ thống đã thử các mô hình dự phòng nhưng vẫn bận, vui lòng thử lại sau vài giây."
+      throw new AiServiceError(
+        lastStatus === 504 ? "TIMEOUT_ERROR" : "PROVIDER_ERROR",
+        "Máy chủ Gemini AI đang quá tải tạm thời hoặc quá thời gian chờ.",
+        { model: preferred, retryable: true, httpStatus: lastStatus }
       );
     }
     if (lastStatus === 429) {
-      throw new Error(
-        "Khóa Gemini API đang chạm giới hạn tần suất (429). Vui lòng đợi một lát rồi thử lại."
+      throw new AiServiceError(
+        "RATE_LIMIT_ERROR",
+        "Khóa Gemini API đang chạm giới hạn tần suất (429). Vui lòng đợi một lát rồi thử lại.",
+        { model: preferred, retryable: true, httpStatus: 429 }
       );
     }
 
-    throw new Error(
-      `Gemini API trả về mã lỗi ${lastStatus || 404} (không tìm thấy mô hình khả dụng cho khóa API này).`
+    throw new AiServiceError(
+      "INVALID_MODEL",
+      `Không tìm thấy mô hình Gemini khả dụng (mã ${lastStatus || 404}).`,
+      { model: preferred, retryable: false, httpStatus: 400 }
     );
   }
 }
@@ -183,12 +236,15 @@ export class LocalFallbackCoreProvider implements ILlmProvider {
 }
 
 export class AiProviderManager {
-  static resolve(preferredProvider = "gemini", model = "gemini-4-hydrogen"): ILlmProvider {
+  static resolve(
+    preferredProvider = "gemini",
+    model = DEFAULT_GEMINI_MODEL
+  ): ILlmProvider {
     const geminiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
+    const resolvedModel = normalizeGeminiModelId(model);
     if (preferredProvider.toLowerCase() === "gemini" && geminiKey) {
-      return new GeminiCoreProvider(geminiKey, model);
+      return new GeminiCoreProvider(geminiKey, resolvedModel);
     }
     return new LocalFallbackCoreProvider();
   }
 }
-

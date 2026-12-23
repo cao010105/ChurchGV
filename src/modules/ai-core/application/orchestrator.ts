@@ -1,4 +1,4 @@
-﻿import type { ScopeTarget } from "@/lib/rbac/authorization";
+import type { ScopeTarget } from "@/lib/rbac/authorization";
 import { nowIso, safeJsonParse } from "@/lib/utils";
 import type { ActorContext, PermissionAction } from "@/types/domain";
 import {
@@ -6,6 +6,7 @@ import {
   AiPermissionGuard,
   PromptInjectionGuard,
 } from "../domain/guards";
+import { AiServiceError, classifyAiError } from "../domain/errors";
 import {
   AI_AGENTS_CATALOG,
   type AiAgentCode,
@@ -238,8 +239,12 @@ export class AiCoreOrchestrator {
       }
     }
 
-    const errMsg =
-      lastError instanceof Error ? lastError.message : "Tác vụ AI gặp lỗi không xác định.";
+    const errObj = classifyAiError(lastError, {
+      agentCode: input.agentCode,
+      model: settings.model,
+      requestId: job.id,
+    });
+    const errMsg = `[${errObj.details.code}] ${errObj.details.message}`;
 
     await aiJobsRepo.update(job.id, {
       status: "FAILED",
@@ -258,7 +263,7 @@ export class AiCoreOrchestrator {
       error_message: errMsg,
     });
 
-    throw lastError instanceof Error ? lastError : new Error(errMsg);
+    throw errObj;
   }
 
   static async getDashboardData(actor: ActorContext | null) {

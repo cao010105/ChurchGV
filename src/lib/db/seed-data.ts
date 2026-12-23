@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   ApprovalPolicyRecord,
   ClassRecord,
   ModuleCode,
@@ -473,7 +473,7 @@ export const SEED_AI_CONFIGS = [
   {
     id: "aic_model",
     key: "ai_model",
-    value_json: JSON.stringify("gemini-4-hydrogen"),
+    value_json: JSON.stringify("gemini-2.5-flash"),
     category: "PROVIDER",
     description: "Mô hình Gemini dùng cho các tác vụ sinh nội dung và phân tích.",
     updated_at: SEED_TIME,

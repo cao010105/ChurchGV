@@ -1,8 +1,19 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { AppError } from "@/shared/domain/errors";
+import { AiServiceError } from "@/modules/ai-core/domain/errors";
 
 export function handleApiError(err: unknown) {
+  if (err instanceof AiServiceError) {
+    return NextResponse.json(
+      {
+        error: err.details.message,
+        code: err.details.code,
+        aiError: err.details,
+      },
+      { status: err.details.httpStatus ?? 500 }
+    );
+  }
   if (err instanceof AppError) {
     return NextResponse.json(
       { error: err.message, code: err.code },

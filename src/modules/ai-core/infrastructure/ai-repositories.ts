@@ -146,9 +146,16 @@ export const aiConfigsRepo = {
   async getRuntimeSettings(): Promise<AiRuntimeSettings> {
     const rows = await this.list();
     const map = new Map(rows.map((r) => [r.key, r.value_json]));
+    const rawModel = safeJsonParse<string>(map.get("ai_model"), "gemini-2.5-flash");
+    const legacyMap: Record<string, string> = {
+      "gemini-4-hydrogen": "gemini-2.5-flash",
+      "gemini-4-neon": "gemini-2.5-flash",
+      "gemini-4-carbon": "gemini-2.5-pro",
+      "gemini-3.8-flash": "gemini-2.5-flash",
+    };
     return {
       provider: safeJsonParse<string>(map.get("ai_provider"), "gemini"),
-      model: safeJsonParse<string>(map.get("ai_model"), "gemini-4-hydrogen"),
+      model: legacyMap[rawModel] ?? rawModel,
       dailyCostLimitUsd: safeJsonParse<number>(map.get("daily_cost_limit_usd"), 2.0),
       monthlyCostLimitUsd: safeJsonParse<number>(map.get("monthly_cost_limit_usd"), 30.0),
       dailyRequestsPerUser: safeJsonParse<number>(map.get("daily_requests_per_user"), 50),
