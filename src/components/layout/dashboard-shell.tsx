@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -37,15 +36,8 @@ import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { useMotionPreference } from "@/components/ui/motion-primitives";
+import { ImmersiveBackground } from "@/components/3d/immersive-background";
 import { formatRoleLabel } from "@/lib/ui/labels";
-
-const AmbientParticleCanvas = dynamic(
-  () =>
-    import("@/components/3d/ambient-particle-canvas").then(
-      (m) => m.AmbientParticleCanvas
-    ),
-  { ssr: false }
-);
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   overview: LayoutDashboard,
@@ -174,7 +166,7 @@ export function DashboardShell({
 
   return (
     <div className="relative flex min-h-screen w-full bg-[var(--color-background)] text-[var(--color-text-primary)]">
-      <AmbientParticleCanvas />
+      <ImmersiveBackground variant="dashboard" />
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={cn(

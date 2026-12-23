@@ -2,6 +2,7 @@ import Link from "next/link";
 import { signIn } from "@/auth";
 import { BookOpenCheck, ShieldCheck, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ImmersiveBackground } from "@/components/3d/immersive-background";
 
 const ERROR_MESSAGES: Record<string, string> = {
   AccountDisabled:
@@ -36,6 +37,7 @@ export default async function LoginPage({
 
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[var(--color-background)] px-4 py-12">
+      <ImmersiveBackground variant="login" />
       {/* 4D Animated Aurora Orbs */}
       <div className="orb-drift pointer-events-none absolute -left-24 -top-24 h-[420px] w-[420px] rounded-full bg-[var(--color-primary)]/18 blur-3xl" />
       <div className="orb-drift pointer-events-none absolute -bottom-24 -right-24 h-[420px] w-[420px] rounded-full bg-indigo-500/18 blur-3xl" />
