@@ -74,14 +74,15 @@ describe("AI Ecosystem Audit, Error Classification & Health Check", () => {
     setTableStoreForTests(new MemoryTableStore({ seed: true }));
   });
 
-  it("normalizes invalid/legacy Gemini 4 model IDs to valid Gemini 2.5 models", () => {
-    expect(DEFAULT_GEMINI_MODEL).toBe("gemini-2.5-flash");
-    expect(normalizeGeminiModelId(undefined)).toBe("gemini-2.5-flash");
-    expect(normalizeGeminiModelId("")).toBe("gemini-2.5-flash");
-    expect(normalizeGeminiModelId("gemini-4-hydrogen")).toBe("gemini-2.5-flash");
-    expect(normalizeGeminiModelId("gemini-4-neon")).toBe("gemini-2.5-flash");
-    expect(normalizeGeminiModelId("gemini-4-carbon")).toBe("gemini-2.5-pro");
-    expect(normalizeGeminiModelId("gemini-3.8-flash")).toBe("gemini-2.5-flash");
+  it("normalizes empty/whitespace model IDs to DEFAULT_GEMINI_MODEL while preserving valid Gemini 4 & 2.5 IDs", () => {
+    expect(DEFAULT_GEMINI_MODEL).toBe("gemini-4-hydrogen");
+    expect(normalizeGeminiModelId(undefined)).toBe("gemini-4-hydrogen");
+    expect(normalizeGeminiModelId("")).toBe("gemini-4-hydrogen");
+    expect(normalizeGeminiModelId("  gemini-4-hydrogen  ")).toBe(
+      "gemini-4-hydrogen"
+    );
+    expect(normalizeGeminiModelId("gemini-4-neon")).toBe("gemini-4-neon");
+    expect(normalizeGeminiModelId("gemini-4-carbon")).toBe("gemini-4-carbon");
     expect(normalizeGeminiModelId("gemini-2.5-pro")).toBe("gemini-2.5-pro");
     expect(normalizeGeminiModelId("gemini-2.5-flash-lite")).toBe(
       "gemini-2.5-flash-lite"
@@ -134,7 +135,7 @@ describe("AI Ecosystem Audit, Error Classification & Health Check", () => {
       expect(res.agentCode).toBe(meta.code);
       expect(res.status).toBe("READY");
       expect(res.ok).toBe(true);
-      expect(res.model).toBe("gemini-2.5-flash");
+      expect(res.model).toBe("gemini-4-hydrogen");
       expect(res.inputTokens).toBe(120);
       expect(res.outputTokens).toBe(45);
     }
@@ -207,7 +208,7 @@ describe("AI Ecosystem Audit, Error Classification & Health Check", () => {
     });
 
     expect(okResult.output.summary).toBe("Hoạt động ổn định");
-    expect(okResult.model).toBe("gemini-2.5-flash");
+    expect(okResult.model).toBe("gemini-4-hydrogen");
 
     const usageLogs = await aiUsageRepo.listAll();
     const matchingUsage = usageLogs.find((u) => u.job_id === okResult.job.id);
@@ -215,7 +216,7 @@ describe("AI Ecosystem Audit, Error Classification & Health Check", () => {
     expect(matchingUsage?.input_tokens).toBe(120);
     expect(matchingUsage?.output_tokens).toBe(45);
     expect(matchingUsage?.estimated_cost_usd).toBe(
-      AiCostManager.estimateCostUsd("gemini-2.5-flash", 120, 45)
+      AiCostManager.estimateCostUsd("gemini-4-hydrogen", 120, 45)
     );
 
     // Provider throws 401 -> Orchestrator throws AiServiceError and writes FAILED audit

@@ -9,24 +9,15 @@ function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
-/**
- * Legacy / internal model aliases mapped to real public Gemini API model IDs
- * so existing Google Sheets AI_Configs rows never waste 404 round-trips.
- */
-const LEGACY_MODEL_ALIASES: Record<string, string> = {
-  "gemini-4-hydrogen": "gemini-2.5-flash",
-  "gemini-4-neon": "gemini-2.5-flash",
-  "gemini-4-carbon": "gemini-2.5-pro",
-  "gemini-3.8-flash": "gemini-2.5-flash",
-};
-
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
 
 const GEMINI_FALLBACK_MODELS = [
+  "gemini-4-hydrogen",
+  "gemini-4-neon",
+  "gemini-4-carbon",
+  "gemini-flash-latest",
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
-  "gemini-2.0-flash-lite",
   "gemini-2.5-pro",
 ];
 
@@ -39,8 +30,7 @@ function sleep(ms: number): Promise<void> {
 
 export function normalizeGeminiModelId(model?: string): string {
   const clean = (model ?? "").trim();
-  if (!clean) return DEFAULT_GEMINI_MODEL;
-  return LEGACY_MODEL_ALIASES[clean] ?? clean;
+  return clean || DEFAULT_GEMINI_MODEL;
 }
 
 /**
