@@ -190,6 +190,45 @@ body {
   box-shadow: var(--shadow-elevated);
 }
 
+@keyframes pageReveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-reveal {
+  animation: pageReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Polished tables across all modules */
+table thead th {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+table tbody tr {
+  transition: background-color 150ms ease;
+}
+
+table tbody tr:hover {
+  background-color: var(--color-surface-subtle);
+}
+
+/* Respect both OS reduced motion and user's in-app 3D/Motion toggle */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

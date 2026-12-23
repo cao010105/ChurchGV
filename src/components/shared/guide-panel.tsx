@@ -43,7 +43,7 @@ export function GuidePanel({
   return (
     <section
       aria-label={title}
-      className={`rounded-[var(--radius-lg)] border border-[var(--color-primary)]/20 bg-[var(--color-primary-soft)]/45 px-4 py-3 text-sm text-[var(--color-text-primary)] transition-colors ${className}`}
+      className={`rounded-[var(--radius-lg)] border border-[var(--color-primary)]/20 bg-gradient-to-r from-[var(--color-primary-soft)]/70 via-[var(--color-primary-soft)]/40 to-indigo-500/5 px-4 py-3 text-sm text-[var(--color-text-primary)] shadow-2xs backdrop-blur-xs transition-all ${className}`}
     >
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">

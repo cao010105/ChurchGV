@@ -125,7 +125,7 @@ export default async function DashboardOverviewPage() {
 
       <GuidePanel {...PAGE_GUIDES.dashboard} />
 
-      {/* 6 Real KPI StatCards */}
+      {/* 6 Real KPI StatCards (clickable + 3D tilt + animated counter) */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="Tổng câu hỏi"
@@ -133,6 +133,7 @@ export default async function DashboardOverviewPage() {
           subtext={`${subjects.length} môn học`}
           icon={<Database className="h-5 w-5" />}
           tone="primary"
+          href={hasPermission(actor, "questions", "VIEW") ? "/questions" : undefined}
         />
         <StatCard
           label="Đã phê duyệt"
@@ -140,6 +141,7 @@ export default async function DashboardOverviewPage() {
           subtext="Ngân hàng chính thức"
           icon={<CheckCircle2 className="h-5 w-5" />}
           tone="success"
+          href={hasPermission(actor, "questions", "VIEW") ? "/questions" : undefined}
         />
         <StatCard
           label="Chờ duyệt"
@@ -147,6 +149,7 @@ export default async function DashboardOverviewPage() {
           subtext="Đang trong hàng chờ"
           icon={<Clock className="h-5 w-5" />}
           tone="warning"
+          href={hasPermission(actor, "approvals", "VIEW") ? "/approvals" : undefined}
         />
         <StatCard
           label="Tổng đề thi"
@@ -154,6 +157,7 @@ export default async function DashboardOverviewPage() {
           subtext="Đề thi đã tạo"
           icon={<Files className="h-5 w-5" />}
           tone="primary"
+          href={hasPermission(actor, "exams", "VIEW") ? "/exams" : undefined}
         />
         <StatCard
           label="Ngành & Lớp"
@@ -161,6 +165,7 @@ export default async function DashboardOverviewPage() {
           subtext="Ngành / Lớp trực thuộc"
           icon={<Layers className="h-5 w-5" />}
           tone="neutral"
+          href={hasPermission(actor, "classes", "VIEW") ? "/classes" : undefined}
         />
         <StatCard
           label="Tài khoản"
@@ -168,8 +173,62 @@ export default async function DashboardOverviewPage() {
           subtext={hasPermission(actor, "users", "VIEW") ? "Người dùng hệ thống" : "Vai trò được cấp"}
           icon={<Users className="h-5 w-5" />}
           tone="neutral"
+          href={hasPermission(actor, "users", "VIEW") ? "/admin" : "/profile"}
         />
       </div>
+
+      {/* Real-Data Question Bank Progress Bar */}
+      {bank.questions.length > 0 && (() => {
+        const totalQ = bank.questions.length;
+        const approvedPct = Math.round((approvedCount / totalQ) * 100);
+        const pendingPct = Math.min(100 - approvedPct, Math.round((pendingCount / totalQ) * 100));
+        const otherPct = Math.max(0, 100 - approvedPct - pendingPct);
+        return (
+          <Card className="overflow-hidden">
+            <CardContent className="pt-5">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[var(--color-text-primary)]">
+                  Tỷ lệ sẵn sàng Ngân hàng Câu hỏi ({totalQ} câu)
+                </span>
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--color-text-secondary)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                    Đã duyệt: <strong>{approvedCount}</strong> ({approvedPct}%)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                    Chờ duyệt: <strong>{pendingCount}</strong> ({pendingPct}%)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
+                    Nháp / Khác: <strong>{Math.max(0, totalQ - approvedCount - pendingCount)}</strong> ({otherPct}%)
+                  </span>
+                </div>
+              </div>
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)] p-0.5 ring-1 ring-[var(--color-border)]/70">
+                {approvedPct > 0 && (
+                  <div
+                    className="h-full rounded-l-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500"
+                    style={{ width: `${approvedPct}%` }}
+                  />
+                )}
+                {pendingPct > 0 && (
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-500"
+                    style={{ width: `${pendingPct}%` }}
+                  />
+                )}
+                {otherPct > 0 && (
+                  <div
+                    className="h-full rounded-r-full bg-slate-300 dark:bg-slate-600 transition-all duration-500"
+                    style={{ width: `${otherPct}%` }}
+                  />
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       {/* Quick Actions & Activity Timeline */}
       <div className="grid gap-6 lg:grid-cols-12">
@@ -300,12 +359,13 @@ export default async function DashboardOverviewPage() {
                   : "Bạn chưa được cấp quyền xem nhật ký hệ thống."}
               </p>
             ) : (
-              <ul className="divide-y divide-[var(--color-border)]/70 text-sm">
+              <ul className="relative space-y-1 pl-4 text-sm before:absolute before:bottom-3 before:left-1.5 before:top-3 before:w-px before:bg-[var(--color-border)]">
                 {recentLogs.map((log) => (
                   <li
                     key={log.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-3"
+                    className="relative flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 transition-colors hover:bg-[var(--color-surface-subtle)]"
                   >
+                    <span className="absolute -left-[13px] top-4 h-2.5 w-2.5 rounded-full bg-[var(--color-primary)] ring-4 ring-[var(--color-surface)]" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <Badge variant="navy">{formatAuditAction(log.action)}</Badge>

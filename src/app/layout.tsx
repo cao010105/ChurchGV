@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro, Inter } from "next/font/google";
 import { GlobalNotificationProvider } from "@/components/notifications/global-notification-provider";
+import { MotionPreferenceProvider } from "@/components/ui/motion-primitives";
 import "./globals.css";
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -49,7 +50,9 @@ export default function RootLayout({
         suppressHydrationWarning
         className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] antialiased"
       >
-        <GlobalNotificationProvider>{children}</GlobalNotificationProvider>
+        <MotionPreferenceProvider>
+          <GlobalNotificationProvider>{children}</GlobalNotificationProvider>
+        </MotionPreferenceProvider>
       </body>
     </html>
   );

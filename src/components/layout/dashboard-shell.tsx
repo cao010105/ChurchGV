@@ -34,6 +34,8 @@ import { cn } from "@/lib/utils";
 import type { RoleCode } from "@/types/domain";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { CommandPalette } from "@/components/layout/command-palette";
+import { useMotionPreference } from "@/components/ui/motion-primitives";
 import { formatRoleLabel } from "@/lib/ui/labels";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -77,6 +79,7 @@ export function DashboardShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const { reducedMotion, toggleReducedMotion } = useMotionPreference();
 
   useEffect(() => {
     const saved = localStorage.getItem("church_exam_sidebar_collapsed");
@@ -298,7 +301,31 @@ export function DashboardShell({
             </nav>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <CommandPalette items={items} />
+
+            <button
+              type="button"
+              onClick={toggleReducedMotion}
+              title={
+                reducedMotion
+                  ? "Bật hiệu ứng 3D & chuyển động"
+                  : "Tắt hiệu ứng 3D / Giảm chuyển động"
+              }
+              aria-label="Bật hoặc tắt hiệu ứng 3D và chuyển động"
+              className={cn(
+                "inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border px-2.5 text-xs font-medium transition-colors cursor-pointer",
+                reducedMotion
+                  ? "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]"
+                  : "border-[var(--color-primary)]/30 bg-[var(--color-primary-soft)] text-[var(--color-primary)] hover:bg-[var(--color-primary)]/15"
+              )}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">
+                {reducedMotion ? "3D: Tắt" : "3D: Bật"}
+              </span>
+            </button>
+
             <ThemeToggle />
 
             <div className="hidden items-center gap-2.5 border-l border-[var(--color-border)] pl-3 sm:flex">
@@ -338,7 +365,9 @@ export function DashboardShell({
         </header>
 
         <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 sm:p-6 lg:p-8">
-          {children}
+          <div key={pathname} className={cn(!reducedMotion && "page-reveal")}>
+            {children}
+          </div>
         </main>
       </div>
     </div>
