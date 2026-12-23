@@ -43,6 +43,21 @@ export default async function LoginPage({
       <div className="orb-drift pointer-events-none absolute -bottom-24 -right-24 h-[420px] w-[420px] rounded-full bg-indigo-500/18 blur-3xl" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(45,85,214,0.08)_1px,transparent_1px)] [background-size:24px_24px] opacity-50" />
 
+      {/* Floating 3D Transparent Cross & Bible */}
+      <img
+        src="/images/3d-bible.png"
+        alt=""
+        aria-hidden="true"
+        className="float-3d pointer-events-none absolute left-[6%] top-[18%] hidden w-44 select-none opacity-90 drop-shadow-[0_22px_32px_rgba(30,64,175,0.28)] lg:block xl:left-[12%] xl:w-52"
+      />
+      <img
+        src="/images/3d-cross.png"
+        alt=""
+        aria-hidden="true"
+        className="float-3d pointer-events-none absolute bottom-[14%] right-[7%] hidden w-32 select-none opacity-90 drop-shadow-[0_22px_32px_rgba(30,64,175,0.28)] lg:block xl:right-[13%] xl:w-40"
+        style={{ animationDelay: "1.2s" }}
+      />
+
       <div className="card-3d relative w-full max-w-md rounded-2xl border border-[var(--color-border)]/80 bg-[var(--color-surface)]/85 p-8 shadow-[var(--shadow-elevated)] backdrop-blur-xl">
         {/* Brand */}
         <div className="flex flex-col items-center text-center">

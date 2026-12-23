@@ -79,7 +79,7 @@ export function ThreeSceneCanvas({
             <EnvironmentLighting />
             <CameraParallaxRig />
             <FloatingParticles count={particleCount} />
-            <FloatingHeroObjects variant={variant} />
+            <FloatingHeroObjects />
           </Suspense>
         </Canvas>
       </div>

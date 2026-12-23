@@ -83,6 +83,21 @@ export default async function DashboardOverviewPage() {
         <div className="orb-drift pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-cyan-300/20 blur-3xl" />
         <div className="orb-drift pointer-events-none absolute -bottom-16 left-1/4 h-56 w-56 rounded-full bg-indigo-300/20 blur-3xl" />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.12)_1px,transparent_1px)] [background-size:20px_20px] opacity-30" />
+
+        {/* 3D Sacred Cross & Open Bible floating on Hero */}
+        <img
+          src="/images/3d-bible.png"
+          alt=""
+          aria-hidden="true"
+          className="float-3d pointer-events-none absolute -bottom-3 right-56 hidden w-36 select-none opacity-35 drop-shadow-[0_14px_24px_rgba(15,23,42,0.45)] lg:block"
+        />
+        <img
+          src="/images/3d-cross.png"
+          alt=""
+          aria-hidden="true"
+          className="float-3d pointer-events-none absolute -top-2 right-6 hidden w-24 select-none opacity-35 drop-shadow-[0_14px_24px_rgba(15,23,42,0.45)] lg:block"
+          style={{ animationDelay: "1.4s" }}
+        />
         <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div className="min-w-0 max-w-3xl space-y-2.5">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-medium text-blue-50 shadow-sm backdrop-blur-md">
